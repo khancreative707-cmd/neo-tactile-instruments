@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#0A0A0A" />
+  <!-- Gaussian Bell-Curve Ticks -->
+  <rect x="13" y="38" width="4" height="9" rx="2" fill="#52525B" />
+  <rect x="21.5" y="33" width="4" height="14" rx="2" fill="#A1A1AA" />
+  <rect x="38.5" y="33" width="4" height="14" rx="2" fill="#A1A1AA" />
+  <rect x="47" y="38" width="4" height="9" rx="2" fill="#52525B" />
+  <!-- Lollipop Playhead (Ceramic White Capsule + Needle) -->
+  <rect x="18" y="13" width="28" height="15" rx="7.5" fill="#F4F4F6" />
+  <rect x="30" y="25" width="4" height="26" rx="2" fill="#F4F4F6" />
+</svg>
