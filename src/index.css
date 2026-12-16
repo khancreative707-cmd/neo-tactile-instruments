@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="light"] {
+  --bg-canvas: #ffffff;
+  --bg-stage: #fafafb;
+  --bg-stage-translucent: rgba(250, 250, 251, 0.78);
+  --bg-well: #f2f2f5;
+  --hairline: rgba(10, 10, 10, 0.06);
+  --hardware-bg: #0a0a0a;
+  --hardware-ink: #ffffff;
+  --tick-idle: #cfcfcf;
+  --tick-active: #0a0a0a;
+  --ink-primary: #0a0a0a;
+  --ink-muted: #8e8e93;
+  --hardware-shadow: drop-shadow(3px 5px 6px rgba(0, 0, 0, 0.14));
+  --press-shadow: drop-shadow(1px 2px 3px rgba(0, 0, 0, 0.16));
+  --dock-shadow: 0 12px 32px rgba(0, 0, 0, 0.07);
+  --well-highlight: none;
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #09090b;
+  --bg-stage: #111114;
+  --bg-stage-translucent: rgba(17, 17, 20, 0.8);
+  --bg-well: #1b1b20;
+  --hairline: rgba(255, 255, 255, 0.07);
+  --hardware-bg: #f4f4f6;
+  --hardware-ink: #09090b;
+  --tick-idle: #32323a;
+  --tick-active: #f4f4f6;
+  --ink-primary: #f4f4f6;
+  --ink-muted: #71717a;
+  --hardware-shadow: drop-shadow(0px 8px 16px rgba(0, 0, 0, 0.72));
+  --press-shadow: drop-shadow(0px 3px 6px rgba(0, 0, 0, 0.8));
+  --dock-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  --well-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  transition:
+    background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.theme-transition {
+  transition:
+    background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
