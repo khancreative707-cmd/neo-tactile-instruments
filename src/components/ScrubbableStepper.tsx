@@ -9,6 +9,7 @@ import { motion, useMotionValue } from "framer-motion";
 import { OdometerValue } from "../primitives/OdometerText";
 import {
   COLORS,
+  FOCUS_RING_CLASS,
   PRESS_SHADOW,
   PRESS_SPRING,
   UNIFIED_SHADOW,
@@ -188,7 +189,7 @@ export function ScrubbableStepper({
         }}
         className={[
           "relative z-10 flex items-center justify-between rounded-full px-3.5 outline-none",
-          "focus-visible:ring-2 focus-visible:ring-black/20 focus-visible:ring-offset-6",
+          `${FOCUS_RING_CLASS} focus-visible:ring-offset-6`,
           isDragging ? "cursor-grabbing" : "cursor-ew-resize",
         ].join(" ")}
       >

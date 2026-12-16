@@ -19,10 +19,12 @@ import {
   UNIFIED_SHADOW,
   clamp,
   gaussianFactor,
+  getLocalCoords,
   mixTickRgb,
 } from "../primitives/physics";
 import { useTactileSound } from "../primitives/sound";
 import { useThemeTokens } from "../primitives/theme";
+import { useTactileLab } from "../primitives/lab";
 
 /* -------------------------------------------------------------------------- */
 /* 27 / TACTILE CAPSULE BAR CHART WITH SCRUBBING NEEDLE                       */
@@ -30,7 +32,8 @@ import { useThemeTokens } from "../primitives/theme";
 
 const CHART_DATA = [34, 52, 46, 78, 64, 88, 94, 71, 58, 82, 49, 67, 41, 60];
 const CHART_PITCH = 20;
-const CHART_W = (CHART_DATA.length - 1) * CHART_PITCH;
+const CHART_PAD = 4;
+const CHART_W = (CHART_DATA.length - 1) * CHART_PITCH + CHART_PAD * 2;
 
 export function TactileBarChart() {
   const [activeIdx, setActiveIdx] = useState(6);
@@ -48,7 +51,7 @@ export function TactileBarChart() {
   const { tokens } = useThemeTokens();
 
   const sync = useCallback((live: number) => {
-    const x = clamp(live, 0, CHART_DATA.length - 1) * CHART_PITCH;
+    const x = CHART_PAD + clamp(live, 0, CHART_DATA.length - 1) * CHART_PITCH;
     if (headRef.current) {
       headRef.current.style.transform = `translate3d(${x.toFixed(
         2
@@ -58,7 +61,7 @@ export function TactileBarChart() {
     for (let i = 0; i < CHART_DATA.length; i++) {
       const el = barRefs.current[i];
       if (!el) continue;
-      const bx = i * CHART_PITCH;
+      const bx = CHART_PAD + i * CHART_PITCH;
       const f = gaussianFactor(Math.abs(bx - x), 24);
       const baseRatio = CHART_DATA[i] / 100;
       const lifted = clamp(baseRatio + 0.14 * f, 0.15, 1);
@@ -86,9 +89,15 @@ export function TactileBarChart() {
 
   const ptrId = useRef(-1);
   const idxFromX = (cx: number) => {
-    const r = trackRef.current?.getBoundingClientRect();
-    if (!r) return 0;
-    return clamp(((cx - r.left) / r.width) * (CHART_DATA.length - 1), 0, CHART_DATA.length - 1);
+    const el = trackRef.current;
+    if (!el) return 0;
+    const local = getLocalCoords(el, cx, 0);
+    return clamp(
+      ((local.x - CHART_PAD) / (local.width - CHART_PAD * 2)) *
+        (CHART_DATA.length - 1),
+      0,
+      CHART_DATA.length - 1
+    );
   };
 
   return (
@@ -121,6 +130,12 @@ export function TactileBarChart() {
         }
         animRef.current = animate(mvIdx, Math.round(mvIdx.get()), DETENT_SPRING);
       }}
+      onPointerCancel={(e) => {
+        if (ptrId.current === e.pointerId) {
+          ptrId.current = -1;
+          setIsDragging(false);
+        }
+      }}
       onKeyDown={(e) => {
         if (e.key === "ArrowRight") {
           e.preventDefault();
@@ -149,7 +164,7 @@ export function TactileBarChart() {
             }}
             style={{
               position: "absolute",
-              left: i * CHART_PITCH - 3.5,
+              left: CHART_PAD + i * CHART_PITCH - 3.5,
               bottom: 0,
               width: 7,
               height: 64,
@@ -294,9 +309,10 @@ export function InteractiveSparklineLoupe() {
 
   const ptrId = useRef(-1);
   const xFromEvt = (cx: number) => {
-    const r = wrapRef.current?.getBoundingClientRect();
-    if (!r) return 0;
-    return clamp(cx - r.left, 0, SPARK_W);
+    const el = wrapRef.current;
+    if (!el) return 0;
+    const local = getLocalCoords(el, cx, 0);
+    return clamp(local.x, 0, SPARK_W);
   };
 
   const dVal = SPARK_PTS[milestoneIdx].delta;
@@ -327,6 +343,12 @@ export function InteractiveSparklineLoupe() {
           }
           const snapIdx = clamp(Math.round(mvX.get() / 40), 0, SPARK_PTS.length - 1);
           animRef.current = animate(mvX, SPARK_PTS[snapIdx].x, DETENT_SPRING);
+        }}
+        onPointerCancel={(e) => {
+          if (ptrId.current === e.pointerId) {
+            ptrId.current = -1;
+            setIsDragging(false);
+          }
         }}
         style={{ width: SPARK_W, height: SPARK_H, touchAction: "none" }}
         className={[
@@ -416,7 +438,7 @@ export function CoupledParametricEQ() {
   const gainsRef = useRef(gains);
   const stemRefs = useRef<(HTMLDivElement | null)[]>([]);
   const pillRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const ptrInfo = useRef({ active: false, id: -1, band: 0, startY: 0, startGains: gains });
+  const ptrInfo = useRef({ active: false, id: -1, band: 0, startY: 0, scale: 1, startGains: gains });
   const { playClick } = useTactileSound();
 
   const sync = useCallback((vals: number[]) => {
@@ -447,11 +469,15 @@ export function CoupledParametricEQ() {
             onPointerDown={(e) => {
               if (e.pointerType === "mouse" && e.button !== 0) return;
               e.currentTarget.setPointerCapture(e.pointerId);
+              const scale = e.currentTarget.offsetHeight
+                ? e.currentTarget.getBoundingClientRect().height / e.currentTarget.offsetHeight
+                : 1;
               ptrInfo.current = {
                 active: true,
                 id: e.pointerId,
                 band: i,
                 startY: e.clientY,
+                scale: scale || 1,
                 startGains: [...gainsRef.current],
               };
               setActiveBand(i);
@@ -459,7 +485,7 @@ export function CoupledParametricEQ() {
             onPointerMove={(e) => {
               const p = ptrInfo.current;
               if (!p.active || p.id !== e.pointerId || p.band !== i) return;
-              const deltaPct = ((p.startY - e.clientY) / (EQ_H - 22)) * 100;
+              const deltaPct = (((p.startY - e.clientY) / p.scale) / (EQ_H - 22)) * 100;
               const next = p.startGains.map((base, j) => {
                 // Gaussian coupling to neighboring bands!
                 const coupling = gaussianFactor(Math.abs(j - i), 1.35);
@@ -478,6 +504,12 @@ export function CoupledParametricEQ() {
               setActiveBand(null);
               if (e.currentTarget.hasPointerCapture(e.pointerId)) {
                 e.currentTarget.releasePointerCapture(e.pointerId);
+              }
+            }}
+            onPointerCancel={(e) => {
+              if (ptrInfo.current.id === e.pointerId) {
+                ptrInfo.current.active = false;
+                setActiveBand(null);
               }
             }}
             style={{ height: EQ_H, touchAction: "none" }}
@@ -614,12 +646,13 @@ export function InertialScratchPlatter() {
   }, [angleMv, spinning]);
 
   const degFromEvt = (cx: number, cy: number) => {
-    const r = platterRef.current?.getBoundingClientRect();
-    if (!r) return 0;
+    const el = platterRef.current;
+    if (!el) return 0;
+    const local = getLocalCoords(el, cx, cy);
     return (
       (Math.atan2(
-        cx - (r.left + r.width / 2),
-        -(cy - (r.top + r.height / 2))
+        local.x - local.width / 2,
+        -(local.y - local.height / 2)
       ) *
         180) /
       Math.PI
@@ -666,6 +699,15 @@ export function InertialScratchPlatter() {
           }
           if (performance.now() - d.lastTime < 60) {
             velRef.current = d.instVel;
+          } else {
+            velRef.current = 0;
+          }
+        }}
+        onPointerCancel={(e) => {
+          const d = dragRef.current;
+          if (d.active && d.id === e.pointerId) {
+            d.active = false;
+            velRef.current = 0;
           }
         }}
         style={{
@@ -772,9 +814,10 @@ function MicroParamSlider({
   const ptr = useRef(-1);
 
   const update = (cx: number) => {
-    const r = trackRef.current?.getBoundingClientRect();
-    if (!r) return;
-    const rel = clamp((cx - r.left) / r.width, 0, 1);
+    const el = trackRef.current;
+    if (!el) return;
+    const local = getLocalCoords(el, cx, 0);
+    const rel = clamp((local.x - 8) / Math.max(1, local.width - 16), 0, 1);
     const next = Math.round(min + rel * (max - min));
     if (next !== value) {
       playClick(0.5);
@@ -794,6 +837,12 @@ function MicroParamSlider({
       </span>
       <div
         ref={trackRef}
+        role="slider"
+        tabIndex={0}
+        aria-label={label}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={value}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           ptr.current = e.pointerId;
@@ -810,16 +859,29 @@ function MicroParamSlider({
             }
           }
         }}
+        onPointerCancel={(e) => {
+          if (ptr.current === e.pointerId) ptr.current = -1;
+        }}
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 10 : 1;
+          if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+            e.preventDefault();
+            onChange(clamp(value + step, min, max));
+          } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+            e.preventDefault();
+            onChange(clamp(value - step, min, max));
+          }
+        }}
         style={{
           backgroundColor: COLORS.well,
           boxShadow: COLORS.wellHighlight,
           touchAction: "none",
         }}
-        className="relative flex h-5 flex-1 cursor-ew-resize items-center rounded-full px-1.5"
+        className="relative flex h-5 flex-1 cursor-ew-resize items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--hardware-bg)]/30"
       >
         <div
           style={{
-            left: `${pct}%`,
+            left: `calc(8px + (100% - 16px) * ${(pct / 100).toFixed(4)})`,
             backgroundColor: COLORS.obsidian,
             filter: UNIFIED_SHADOW,
           }}
@@ -837,11 +899,24 @@ function MicroParamSlider({
 }
 
 export function LiveSpringTuner() {
-  const [stiffness, setStiffness] = useState(340);
-  const [damping, setDamping] = useState(18);
-  const [mass, setMass] = useState(10); // 1.0x
+  const { spring, setSpring, patchEnabled, setPatchEnabled } = useTactileLab();
+  const [stiffness, setStiffness] = useState(spring.stiffness);
+  const [damping, setDamping] = useState(spring.damping);
+  const [mass, setMass] = useState(Math.round(spring.mass * 10)); // 1.0x
   const [side, setSide] = useState<0 | 1>(1);
   const { playClick } = useTactileSound();
+
+  useEffect(() => {
+    setStiffness(spring.stiffness);
+    setDamping(spring.damping);
+    setMass(Math.round(spring.mass * 10));
+  }, [spring]);
+
+  const syncToLab = (k: number, d: number, m: number) => {
+    if (patchEnabled) {
+      setSpring({ stiffness: k, damping: d, mass: m / 10 });
+    }
+  };
 
   const triggerBounce = () => {
     playClick(0.9);
@@ -899,6 +974,8 @@ export function LiveSpringTuner() {
           value={stiffness}
           onChange={(v) => {
             setStiffness(v);
+            setPatchEnabled(true);
+            syncToLab(v, damping, mass);
             setSide((s) => (s === 0 ? 1 : 0));
           }}
         />
@@ -909,6 +986,8 @@ export function LiveSpringTuner() {
           value={damping}
           onChange={(v) => {
             setDamping(v);
+            setPatchEnabled(true);
+            syncToLab(stiffness, v, mass);
             setSide((s) => (s === 0 ? 1 : 0));
           }}
         />
@@ -919,6 +998,8 @@ export function LiveSpringTuner() {
           value={mass}
           onChange={(v) => {
             setMass(v);
+            setPatchEnabled(true);
+            syncToLab(stiffness, damping, v);
             setSide((s) => (s === 0 ? 1 : 0));
           }}
         />
@@ -936,6 +1017,7 @@ const METER_H = 128;
 
 export function PeakHoldGainMeter() {
   const [limitDb, setLimitDb] = useState(-6);
+  const limitDbRef = useRef(-6);
   const mvLimit = useMotionValue(0.75); // normalized 0..1 from bottom
   const barRefs = useRef<(HTMLDivElement | null)[]>([]);
   const peakRef = useRef<HTMLDivElement | null>(null);
@@ -958,12 +1040,13 @@ export function PeakHoldGainMeter() {
         )}px, 0) translateY(-50%)`;
       }
       const db = Math.round((c - 1) * 24);
-      if (db !== limitDb) {
+      if (db !== limitDbRef.current) {
+        limitDbRef.current = db;
         setLimitDb(db);
         playClickRef.current(0.7);
       }
     });
-  }, [limitDb, mvLimit]);
+  }, [mvLimit]);
 
   useEffect(() => {
     let raf = 0;
@@ -1009,9 +1092,10 @@ export function PeakHoldGainMeter() {
 
   const ptrId = useRef(-1);
   const normFromY = (cy: number) => {
-    const r = meterRef.current?.getBoundingClientRect();
-    if (!r) return 0.75;
-    return clamp(1 - (cy - r.top) / r.height, 0.2, 0.96);
+    const el = meterRef.current;
+    if (!el) return 0.75;
+    const local = getLocalCoords(el, 0, cy);
+    return clamp(1 - local.y / local.height, 0.2, 0.96);
   };
 
   return (
@@ -1034,6 +1118,9 @@ export function PeakHoldGainMeter() {
               e.currentTarget.releasePointerCapture(e.pointerId);
             }
           }
+        }}
+        onPointerCancel={(e) => {
+          if (ptrId.current === e.pointerId) ptrId.current = -1;
         }}
         style={{ height: METER_H, touchAction: "none" }}
         className="relative flex w-24 cursor-ns-resize flex-col-reverse justify-between"

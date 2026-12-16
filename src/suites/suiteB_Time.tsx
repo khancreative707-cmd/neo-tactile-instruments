@@ -20,6 +20,7 @@ import {
   applyRubberBand,
   clamp,
   gaussianFactor,
+  getLocalCoords,
   invertRubberBand,
   mixTickRgb,
   useInertialDrag,
@@ -536,10 +537,11 @@ export function RadialSleepArc() {
   const ptrRef = useRef({ id: -1, prevDeg: 0 });
 
   const angleFromEvent = (clientX: number, clientY: number) => {
-    const rect = clockRef.current?.getBoundingClientRect();
-    if (!rect) return 0;
-    const dx = clientX - (rect.left + rect.width / 2);
-    const dy = clientY - (rect.top + rect.height / 2);
+    const el = clockRef.current;
+    if (!el) return 0;
+    const local = getLocalCoords(el, clientX, clientY);
+    const dx = local.x - local.width / 2;
+    const dy = local.y - local.height / 2;
     return (((Math.atan2(dx, -dy) * 180) / Math.PI) + 360) % 360;
   };
 
@@ -591,12 +593,22 @@ export function RadialSleepArc() {
           if (clockRef.current?.hasPointerCapture(e.pointerId)) {
             clockRef.current.releasePointerCapture(e.pointerId);
           }
-          animate(
-            startMin,
-            Math.round(startMin.get() / 15) * 15,
-            DETENT_SPRING
-          );
-          animate(endMin, Math.round(endMin.get() / 15) * 15, DETENT_SPRING);
+          const sSnap = Math.round(startMin.get() / 15) * 15;
+          const eSnap = Math.round(endMin.get() / 15) * 15;
+          animate(startMin, sSnap, {
+            ...DETENT_SPRING,
+            onComplete: () => startMin.set(((sSnap % 1440) + 1440) % 1440),
+          });
+          animate(endMin, eSnap, {
+            ...DETENT_SPRING,
+            onComplete: () => endMin.set(((eSnap % 1440) + 1440) % 1440),
+          });
+        }}
+        onPointerCancel={(e) => {
+          if (ptrRef.current.id === e.pointerId) {
+            dragModeRef.current = null;
+            ptrRef.current.id = -1;
+          }
         }}
         style={{ width: ARC_SIZE, height: ARC_SIZE, touchAction: "none" }}
         className="relative flex items-center justify-center"
@@ -801,9 +813,14 @@ export function WindUpCountdownDial() {
   const dragRef = useRef({ active: false, pointerId: -1, prevDeg: 0, raw: 0 });
 
   const degFromEvt = (clientX: number, clientY: number) => {
-    const r = dialRef.current?.getBoundingClientRect();
-    if (!r) return 0;
-    return (Math.atan2(clientX - (r.left + r.width / 2), -(clientY - (r.top + r.height / 2))) * 180) / Math.PI;
+    const el = dialRef.current;
+    if (!el) return 0;
+    const local = getLocalCoords(el, clientX, clientY);
+    return (
+      (Math.atan2(local.x - local.width / 2, -(local.y - local.height / 2)) *
+        180) /
+      Math.PI
+    );
   };
 
   return (
@@ -849,6 +866,10 @@ export function WindUpCountdownDial() {
           } else {
             animRef.current = animate(mvSec, 0, DETENT_SPRING);
           }
+        }}
+        onPointerCancel={(e) => {
+          const d = dragRef.current;
+          if (d.active && d.pointerId === e.pointerId) d.active = false;
         }}
         style={{ width: WIND_SIZE, height: WIND_SIZE, touchAction: "none" }}
         className="relative flex cursor-grab items-center justify-center rounded-full active:cursor-grabbing"

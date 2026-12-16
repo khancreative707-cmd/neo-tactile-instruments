@@ -3,17 +3,30 @@ import { motion } from "framer-motion";
 import {
   COLORS,
   DETENT_SPRING,
+  FOCUS_RING_CLASS,
   FONT_STACK,
   PRESS_SPRING,
   UNIFIED_SHADOW,
 } from "./primitives/physics";
-import { TactileSoundProvider, useTactileSound } from "./primitives/sound";
+import {
+  SOUND_VOICES,
+  TactileSoundProvider,
+  useTactileSound,
+} from "./primitives/sound";
 import { TactileThemeProvider, useThemeTokens } from "./primitives/theme";
+import {
+  TactileLabProvider,
+  useTactileLab,
+  type PresetName,
+} from "./primitives/lab";
 import { OdometerValue } from "./primitives/OdometerText";
 import {
+  CommandPaletteModal,
   FocusStageModal,
   HeroWaveDivider,
   ScrollProgressRuler,
+  TelemetryHudPill,
+  TokenWorkbenchDrawer,
   type FocusInstrument,
 } from "./exhibition/ExhibitionPrimitives";
 
@@ -121,6 +134,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     wide: true,
     hint: "Drag, flick, wheel, or arrow keys",
     keywords: "ruler dial picker scrub odometer",
+    snippet: `<LinearRulerPicker\n  min={1}\n  max={50}\n  defaultValue={1}\n  onChange={(v) => console.log(v)}\n/>`,
     render: (k) => (
       <LinearRulerPicker key={k} min={1} max={50} defaultValue={1} />
     ),
@@ -132,6 +146,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "CORE",
     hint: "Orbit around ring or drag vertically",
     keywords: "knob rotary radial angle dial",
+    snippet: `<RotaryDialKnob\n  min={0}\n  max={99}\n  defaultValue={28}\n  onChange={(v) => console.log(v)}\n/>`,
     render: (k) => (
       <RotaryDialKnob key={k} min={0} max={99} defaultValue={28} />
     ),
@@ -144,6 +159,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     wide: true,
     hint: "Drag single or dual thumbs across ticks",
     keywords: "slider range dual interval thumb",
+    snippet: `<ElasticRangeSlider min={0} max={100} defaultValue={42} />\n<DualIntervalSlider min={0} max={100} minGap={18} defaultRange={[22, 74]} />`,
     render: (k) => (
       <div key={k} className="flex flex-col items-center gap-6">
         <ElasticRangeSlider min={0} max={100} defaultValue={42} />
@@ -163,6 +179,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "CORE",
     hint: "Click options or press left / right",
     keywords: "tabs pill segmented switcher",
+    snippet: `<MagneticSegmentedControl\n  defaultValue="LINEAR"\n  options={[\n    { value: "LINEAR", label: "LINEAR" },\n    { value: "EXP", label: "EXP" },\n    { value: "LOG", label: "LOG" },\n    { value: "STEP", label: "STEP" },\n  ]}\n/>`,
     render: (k) => (
       <MagneticSegmentedControl
         key={k}
@@ -183,6 +200,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "CORE",
     hint: "Click or drag across magnetic detents",
     keywords: "toggle switch rocker 3-way",
+    snippet: `<TactileSwitch defaultChecked={true} />\n<DetentRocker defaultValue="MID" />`,
     render: (k) => (
       <div key={k} className="flex flex-wrap items-center justify-center gap-6">
         <TactileSwitch defaultChecked={true} />
@@ -197,6 +215,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "CORE",
     hint: "Click -/+ to step or drag horizontally",
     keywords: "stepper counter scrub plus minus",
+    snippet: `<ScrubbableStepper min={0} max={99} defaultValue={12} />`,
     render: (k) => (
       <ScrubbableStepper key={k} min={0} max={99} defaultValue={12} />
     ),
@@ -208,6 +227,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "CORE",
     hint: "Sweep cursor across dock to lift",
     keywords: "dock action bar hover proximity",
+    snippet: `<ProximityWaveDock defaultActiveId="dial" />`,
     render: (k) => <ProximityWaveDock key={k} defaultActiveId="dial" />,
   },
   {
@@ -217,6 +237,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "CORE",
     hint: "Drag or scroll vertically",
     keywords: "drum wheel vertical selector",
+    snippet: `<InertialDrumPicker min={0} max={59} defaultValue={24} />`,
     render: (k) => (
       <InertialDrumPicker key={k} min={0} max={59} defaultValue={24} />
     ),
@@ -228,6 +249,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "CORE",
     hint: "Tap pill or press & hold to arm",
     keywords: "button trigger hold confirm action",
+    snippet: `<TactileActionPill label="CALIBRATE" />\n<HoldToConfirmPill idleLabel="HOLD TO ARM" doneLabel="DONE" />`,
     render: (k) => (
       <div key={k} className="flex flex-wrap items-start justify-center gap-6">
         <TactileActionPill label="CALIBRATE" />
@@ -243,6 +265,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     wide: true,
     hint: "Press play or scrub waveform needle",
     keywords: "audio timeline wave scrub playhead",
+    snippet: `<WaveTimelineScrubber durationSeconds={90} defaultTime={34} />`,
     render: (k) => (
       <WaveTimelineScrubber key={k} durationSeconds={90} defaultTime={34} />
     ),
@@ -256,6 +279,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "SPATIAL",
     hint: "Drag or flick puck across 2D matrix",
     keywords: "xy pad gravity 2d matrix coordinate",
+    snippet: `<GravityFieldPad />`,
     render: (k) => <GravityFieldPad key={k} />,
   },
   {
@@ -265,6 +289,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "SPATIAL",
     hint: "Drag handles 1 & 2, then test curve",
     keywords: "bezier spline easing curve animation",
+    snippet: `<BezierCurveSculptor />`,
     render: (k) => <BezierCurveSculptor key={k} />,
   },
   {
@@ -275,6 +300,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     wide: true,
     hint: "Infinite wrap-around drag 000°–359°",
     keywords: "compass azimuth degree aviation wrap",
+    snippet: `<CompassAzimuthTape />`,
     render: (k) => <CompassAzimuthTape key={k} />,
   },
   {
@@ -284,6 +310,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "SPATIAL",
     hint: "Scrub focal length & aperture bars",
     keywords: "camera lens focal aperture dof bokeh",
+    snippet: `<DualBarrelLensRing />`,
     render: (k) => <DualBarrelLensRing key={k} />,
   },
   {
@@ -291,8 +318,9 @@ const INSTRUMENTS: InstrumentEntry[] = [
     title: "SPIRIT LEVEL",
     suite: "SPATIAL",
     suiteLabel: "SPATIAL",
-    hint: "Drag bubble off-axis; locks dead-zero",
+    hint: "Drag bubble off-axis or enable GYRO",
     keywords: "gyro level horizon tilt bubble",
+    snippet: `<VirtualSpiritLevel />`,
     render: (k) => <VirtualSpiritLevel key={k} />,
   },
   {
@@ -302,6 +330,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "SPATIAL",
     hint: "Drag corner handle to morph radius",
     keywords: "corner radius frame morpher",
+    snippet: `<CornerRadiusMorpher />`,
     render: (k) => <CornerRadiusMorpher key={k} />,
   },
 
@@ -313,6 +342,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "TIME",
     hint: "Start 60fps sweep needle & capture laps",
     keywords: "stopwatch chronograph timer clock",
+    snippet: `<HybridChronograph />`,
     render: (k) => <HybridChronograph key={k} />,
   },
   {
@@ -323,6 +353,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     wide: true,
     hint: "Scrub calendar days & month markers",
     keywords: "calendar date ribbon day month",
+    snippet: `<PerpetualDateRibbon />`,
     render: (k) => <PerpetualDateRibbon key={k} />,
   },
   {
@@ -332,6 +363,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "TIME",
     hint: "Drag endpoints or rotate sleep arc",
     keywords: "sleep clock arc 24h schedule",
+    snippet: `<RadialSleepArc />`,
     render: (k) => <RadialSleepArc key={k} />,
   },
   {
@@ -341,6 +373,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "TIME",
     hint: "Wind clockwise and release to count",
     keywords: "countdown wind timer dial",
+    snippet: `<WindUpCountdownDial />`,
     render: (k) => <WindUpCountdownDial key={k} />,
   },
   {
@@ -351,6 +384,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     wide: true,
     hint: "Pick city and scrub daylight horizon",
     keywords: "timezone world clock meridian city",
+    snippet: `<WorldMeridianScrubber />`,
     render: (k) => <WorldMeridianScrubber key={k} />,
   },
 
@@ -361,8 +395,9 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suite: "COLOR",
     suiteLabel: "COLOR",
     wide: true,
-    hint: "Scrub perceptual spectrum & hex readout",
-    keywords: "hue color spectrum hex picker",
+    hint: "Scrub perceptual spectrum (tints Patchbay)",
+    keywords: "hue color spectrum hex picker accent",
+    snippet: `<PerceptualHueRuler />`,
     render: (k) => <PerceptualHueRuler key={k} />,
   },
   {
@@ -373,6 +408,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     wide: true,
     hint: "Scrub tungsten 2700K to daylight 6500K",
     keywords: "kelvin temperature white balance warm cool",
+    snippet: `<KelvinTempDial />`,
     render: (k) => <KelvinTempDial key={k} />,
   },
   {
@@ -382,6 +418,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "COLOR",
     hint: "Drag magnifying ring over dot matrix",
     keywords: "loupe magnifier dot density optical",
+    snippet: `<OpticalLoupeInspector />`,
     render: (k) => <OpticalLoupeInspector key={k} />,
   },
   {
@@ -392,6 +429,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     wide: true,
     hint: "Drag from center 0.0 EV (-3 to +3)",
     keywords: "ev exposure compensation bipolar",
+    snippet: `<BipolarExposureBar />`,
     render: (k) => <BipolarExposureBar key={k} />,
   },
   {
@@ -401,6 +439,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "COLOR",
     hint: "Switch 5 algorithmic 7×7 formations",
     keywords: "dither pattern matrix grid spiral",
+    snippet: `<PatternDitherSwitcher />`,
     render: (k) => <PatternDitherSwitcher key={k} />,
   },
 
@@ -413,6 +452,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     wide: true,
     hint: "Scrub lollipop needle across bars",
     keywords: "bar chart telemetry data viz",
+    snippet: `<TactileBarChart />`,
     render: (k) => <TactileBarChart key={k} />,
   },
   {
@@ -422,6 +462,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "STUDIO",
     hint: "Drag node along spline milestones",
     keywords: "sparkline chart curve delta",
+    snippet: `<InteractiveSparklineLoupe />`,
     render: (k) => <InteractiveSparklineLoupe key={k} />,
   },
   {
@@ -431,6 +472,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "STUDIO",
     hint: "Drag any band to pull neighbors",
     keywords: "eq equalizer audio frequency bands",
+    snippet: `<CoupledParametricEQ />`,
     render: (k) => <CoupledParametricEQ key={k} />,
   },
   {
@@ -440,6 +482,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "STUDIO",
     hint: "Grab and flick turntable disc",
     keywords: "turntable platter scratch rpm pitch",
+    snippet: `<InertialScratchPlatter />`,
     render: (k) => <InertialScratchPlatter key={k} />,
   },
   {
@@ -447,8 +490,9 @@ const INSTRUMENTS: InstrumentEntry[] = [
     title: "SPRING TUNER",
     suite: "STUDIO",
     suiteLabel: "STUDIO",
-    hint: "Tune stiffness, damping, mass & bounce",
+    hint: "Tune global physics when PATCH is active",
     keywords: "spring physics tuner stiffness damping",
+    snippet: `<LiveSpringTuner />`,
     render: (k) => <LiveSpringTuner key={k} />,
   },
   {
@@ -458,6 +502,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "STUDIO",
     hint: "Drag limiter threshold needle vertically",
     keywords: "gain meter peak limiter audio db",
+    snippet: `<PeakHoldGainMeter />`,
     render: (k) => <PeakHoldGainMeter key={k} />,
   },
 
@@ -470,6 +515,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     wide: true,
     hint: "Type, paste 6 digits, or tap Autofill",
     keywords: "otp pin code input magnetic",
+    snippet: `<MagneticOtpStrip />`,
     render: (k) => <MagneticOtpStrip key={k} />,
   },
   {
@@ -479,6 +525,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "UI",
     hint: "Pull down past threshold to sync",
     keywords: "pull refresh loader teardrop",
+    snippet: `<ElasticPullToRefresh />`,
     render: (k) => <ElasticPullToRefresh key={k} />,
   },
   {
@@ -488,6 +535,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "UI",
     hint: "Toggle + FAB and hover arc actions",
     keywords: "fab radial menu speed dial",
+    snippet: `<RadialSpeedDialFab />`,
     render: (k) => <RadialSpeedDialFab key={k} />,
   },
   {
@@ -498,6 +546,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     wide: true,
     hint: "Drag or click steps 01 through 05",
     keywords: "workflow progress steps milestone",
+    snippet: `<WorkflowMilestoneRuler />`,
     render: (k) => <WorkflowMilestoneRuler key={k} />,
   },
   {
@@ -507,6 +556,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     suiteLabel: "UI",
     hint: "Flick carousel strip across center needle",
     keywords: "carousel tags strip kinetic",
+    snippet: `<CenterFocusTagCarousel />`,
     render: (k) => <CenterFocusTagCarousel key={k} />,
   },
   {
@@ -517,6 +567,7 @@ const INSTRUMENTS: InstrumentEntry[] = [
     wide: true,
     hint: "Scrub score 0.0–10.0 to morph glyph",
     keywords: "rating score ruler feedback",
+    snippet: `<PrecisionRatingRuler />`,
     render: (k) => <PrecisionRatingRuler key={k} />,
   },
 ];
@@ -532,6 +583,7 @@ function StickyControlBar({
   onSearchChange,
   visibleCount,
   searchInputRef,
+  onOpenPalette,
 }: {
   suite: SuiteFilter;
   onSuiteChange: (s: SuiteFilter) => void;
@@ -539,14 +591,21 @@ function StickyControlBar({
   onSearchChange: (q: string) => void;
   visibleCount: number;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
+  onOpenPalette: () => void;
 }) {
   const layoutId = useId();
   const { mode, toggleTheme } = useThemeTokens();
-  const { enabled: audioEnabled, toggle: toggleAudio, playClick } =
-    useTactileSound();
+  const {
+    enabled: audioEnabled,
+    voice,
+    impulseSeq,
+    toggle: toggleAudio,
+    cycleVoice,
+    playClick,
+  } = useTactileSound();
 
   return (
-    <div className="sticky top-4 z-40 mx-auto mb-12 flex w-full max-w-[1200px] justify-center px-4 md:px-10">
+    <div className="sticky top-4 z-40 mx-auto mb-3 flex w-full max-w-[1200px] justify-center px-4 md:px-10">
       <div
         style={{
           backgroundColor: "var(--bg-stage-translucent)",
@@ -575,7 +634,7 @@ function StickyControlBar({
                     onSuiteChange(tab.id);
                   }
                 }}
-                className="relative z-10 cursor-pointer rounded-full px-3 py-1.5 text-[11px] font-semibold tracking-wider outline-none"
+                className={`relative z-10 cursor-pointer rounded-full px-3 py-1.5 text-[11px] font-semibold tracking-wider ${FOCUS_RING_CLASS}`}
               >
                 {isActive && (
                   <motion.div
@@ -601,7 +660,7 @@ function StickyControlBar({
           })}
         </div>
 
-        {/* Right Controls: Search + Audio + Theme */}
+        {/* Right Controls: Search + Palette + Audio + Voice + Theme */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Compact Search Pill */}
           <div
@@ -632,7 +691,7 @@ function StickyControlBar({
               placeholder="Search # or name…"
               aria-label="Filter instruments"
               style={{ color: COLORS.inkPrimary }}
-              className="w-28 bg-transparent text-[11px] font-medium placeholder:text-[var(--ink-muted)] focus:outline-none sm:w-36"
+              className="w-24 bg-transparent text-[11px] font-medium placeholder:text-[var(--ink-muted)] focus:outline-none sm:w-32"
             />
             {searchQuery && (
               <button
@@ -645,6 +704,22 @@ function StickyControlBar({
                 ×
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                playClick(0.9);
+                onOpenPalette();
+              }}
+              aria-label="Open command palette"
+              title="Command palette (/ or ⌘K)"
+              className={`cursor-pointer rounded-full px-1.5 py-0.5 text-[9px] font-semibold tracking-wider ${FOCUS_RING_CLASS}`}
+              style={{
+                backgroundColor: COLORS.stage,
+                color: COLORS.muted,
+              }}
+            >
+              /
+            </button>
             <span
               className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums"
               style={{
@@ -675,9 +750,9 @@ function StickyControlBar({
               boxShadow: audioEnabled ? "none" : COLORS.wellHighlight,
               filter: audioEnabled ? UNIFIED_SHADOW : "none",
             }}
-            className="theme-transition inline-flex h-8 cursor-pointer items-center gap-2 rounded-full px-3 text-[10px] font-semibold tracking-wider select-none"
+            className={`theme-transition relative inline-flex h-8 cursor-pointer items-center gap-2 rounded-full px-3 text-[10px] font-semibold tracking-wider select-none ${FOCUS_RING_CLASS}`}
           >
-            {/* Animated Micro-Waveform Bars */}
+            {/* Animated Micro-Waveform Bars + Impulse Ring */}
             <span className="flex h-3 items-center gap-[2px]">
               {[0.55, 1, 0.7].map((amp, i) => (
                 <motion.span
@@ -715,7 +790,39 @@ function StickyControlBar({
               slotHeight={13}
               charWidth="6.5px"
             />
+            {impulseSeq > 0 && (
+              <motion.span
+                key={impulseSeq}
+                initial={{ scale: 0.9, opacity: 0.65 }}
+                animate={{ scale: 1.28, opacity: 0 }}
+                transition={{ duration: 0.32 }}
+                style={{ backgroundColor: "currentColor" }}
+                className="pointer-events-none absolute inset-0 rounded-full"
+              />
+            )}
           </motion.button>
+
+          {/* Voice Selector Micro-Pill (visible when audio enabled) */}
+          {audioEnabled && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              whileTap={{ scale: 0.96 }}
+              transition={PRESS_SPRING}
+              onClick={cycleVoice}
+              aria-label={`Audio voice: ${voice}. Click to switch`}
+              title={`Acoustic profile (${SOUND_VOICES.map((v) => v.toUpperCase()).join(" / ")})`}
+              style={{
+                backgroundColor: COLORS.well,
+                color: COLORS.inkPrimary,
+                boxShadow: COLORS.wellHighlight,
+              }}
+              className={`theme-transition inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[9px] font-semibold tracking-wider select-none ${FOCUS_RING_CLASS}`}
+            >
+              {voice.toUpperCase()}
+            </motion.button>
+          )}
 
           {/* Tactile Theme Switcher Pill */}
           <motion.button
@@ -733,7 +840,7 @@ function StickyControlBar({
               color: COLORS.hardwareInk,
               filter: UNIFIED_SHADOW,
             }}
-            className="theme-transition inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[10px] font-semibold tracking-wider select-none"
+            className={`theme-transition inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[10px] font-semibold tracking-wider select-none ${FOCUS_RING_CLASS}`}
           >
             {mode === "dark" ? (
               <svg
@@ -783,6 +890,158 @@ function StickyControlBar({
 }
 
 /* -------------------------------------------------------------------------- */
+/* LAB & WORKBENCH CONTROL STRIP                                              */
+/* -------------------------------------------------------------------------- */
+
+function LabControlStrip() {
+  const {
+    patchEnabled,
+    setPatchEnabled,
+    preset,
+    applyPreset,
+    curveOverlay,
+    setCurveOverlay,
+    telemetryEnabled,
+    setTelemetryEnabled,
+  } = useTactileLab();
+  const { playClick } = useTactileSound();
+  const [tokensOpen, setTokensOpen] = useState(false);
+
+  const presetKeys: PresetName[] = ["DEFAULT", "TIGHT", "DRIFT", "BOUNCE"];
+
+  return (
+    <div className="mx-auto mb-10 flex w-full max-w-[1200px] flex-col items-center px-4 md:px-10">
+      <div
+        style={{
+          backgroundColor: COLORS.stage,
+          boxShadow: "0 0 0 1px var(--hairline)",
+          fontFamily: FONT_STACK,
+        }}
+        className="theme-transition flex w-full flex-wrap items-center justify-between gap-2 rounded-full px-3 py-1.5"
+      >
+        {/* Left: Live Patchbay + Spring Presets */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            aria-pressed={patchEnabled}
+            onClick={() => {
+              playClick(1);
+              setPatchEnabled(!patchEnabled);
+            }}
+            style={{
+              backgroundColor: patchEnabled ? COLORS.hardwareBg : COLORS.well,
+              color: patchEnabled ? COLORS.hardwareInk : COLORS.muted,
+              boxShadow: patchEnabled ? "none" : COLORS.wellHighlight,
+            }}
+            className={`cursor-pointer rounded-full px-2.5 py-1 text-[9px] font-semibold tracking-[0.14em] transition-colors ${FOCUS_RING_CLASS}`}
+            title="Patch #31 Spring Tuner & #22 Spectrum Hue globally across library"
+          >
+            PATCH: {patchEnabled ? "LINKED" : "LOCAL"}
+          </button>
+
+          <span
+            className="mx-0.5 text-[9px] font-semibold tracking-wider"
+            style={{ color: COLORS.muted }}
+          >
+            PRESET
+          </span>
+
+          <div
+            style={{
+              backgroundColor: COLORS.well,
+              boxShadow: COLORS.wellHighlight,
+            }}
+            className="flex items-center gap-0.5 rounded-full p-0.5"
+          >
+            {presetKeys.map((p) => {
+              const active = preset === p;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    playClick(0.95);
+                    applyPreset(p);
+                  }}
+                  style={{
+                    backgroundColor: active ? COLORS.hardwareBg : "transparent",
+                    color: active ? COLORS.hardwareInk : COLORS.muted,
+                  }}
+                  className={`cursor-pointer rounded-full px-2 py-0.5 text-[9px] font-semibold tracking-wider transition-colors ${FOCUS_RING_CLASS}`}
+                >
+                  {p}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Right: Gaussian Curve, Telemetry HUD, Token Lab */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            aria-pressed={curveOverlay}
+            onClick={() => {
+              playClick(0.9);
+              setCurveOverlay(!curveOverlay);
+            }}
+            style={{
+              backgroundColor: curveOverlay ? COLORS.hardwareBg : COLORS.well,
+              color: curveOverlay ? COLORS.hardwareInk : COLORS.muted,
+              boxShadow: curveOverlay ? "none" : COLORS.wellHighlight,
+            }}
+            className={`cursor-pointer rounded-full px-2.5 py-1 text-[9px] font-semibold tracking-[0.12em] transition-colors ${FOCUS_RING_CLASS}`}
+            title="Show live Gaussian bell-curve equation overlays on rulers"
+          >
+            CURVE {curveOverlay ? "ON" : "OFF"}
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={telemetryEnabled}
+            onClick={() => {
+              playClick(0.9);
+              setTelemetryEnabled(!telemetryEnabled);
+            }}
+            style={{
+              backgroundColor: telemetryEnabled
+                ? COLORS.hardwareBg
+                : COLORS.well,
+              color: telemetryEnabled ? COLORS.hardwareInk : COLORS.muted,
+              boxShadow: telemetryEnabled ? "none" : COLORS.wellHighlight,
+            }}
+            className={`cursor-pointer rounded-full px-2.5 py-1 text-[9px] font-semibold tracking-[0.12em] transition-colors ${FOCUS_RING_CLASS}`}
+            title="Show live 120Hz frame pacing & pointer velocity HUD"
+          >
+            TELEMETRY {telemetryEnabled ? "ON" : "OFF"}
+          </button>
+
+          <button
+            type="button"
+            aria-expanded={tokensOpen}
+            onClick={() => {
+              playClick(0.95);
+              setTokensOpen((v) => !v);
+            }}
+            style={{
+              backgroundColor: tokensOpen ? COLORS.hardwareBg : COLORS.well,
+              color: tokensOpen ? COLORS.hardwareInk : COLORS.muted,
+              boxShadow: tokensOpen ? "none" : COLORS.wellHighlight,
+            }}
+            className={`cursor-pointer rounded-full px-2.5 py-1 text-[9px] font-semibold tracking-[0.12em] transition-colors ${FOCUS_RING_CLASS}`}
+          >
+            TOKENS {tokensOpen ? "−" : "+"}
+          </button>
+        </div>
+      </div>
+
+      <TokenWorkbenchDrawer open={tokensOpen} />
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /* INSTRUMENT PLINTH CARD                                                     */
 /* -------------------------------------------------------------------------- */
 
@@ -797,9 +1056,22 @@ function InstrumentPlinth({
   const [isInteracting, setIsInteracting] = useState(false);
   const { playClick } = useTactileSound();
 
+  // Bug #12 fix: keep interacting true even if pointer drags outside plinth bounds
+  useEffect(() => {
+    if (!isInteracting) return;
+    const end = () => setIsInteracting(false);
+    window.addEventListener("pointerup", end, { passive: true });
+    window.addEventListener("pointercancel", end, { passive: true });
+    return () => {
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+    };
+  }, [isInteracting]);
+
   return (
     <motion.section
       layout
+      id={`instrument-${item.num}`}
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.96 }}
@@ -839,7 +1111,7 @@ function InstrumentPlinth({
               color: COLORS.muted,
               boxShadow: COLORS.wellHighlight,
             }}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-colors hover:text-[var(--ink-primary)]"
+            className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-colors hover:text-[var(--ink-primary)] ${FOCUS_RING_CLASS}`}
           >
             <svg
               width="12"
@@ -870,7 +1142,7 @@ function InstrumentPlinth({
               color: COLORS.muted,
               boxShadow: COLORS.wellHighlight,
             }}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-colors hover:text-[var(--ink-primary)]"
+            className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-colors hover:text-[var(--ink-primary)] ${FOCUS_RING_CLASS}`}
           >
             <svg
               width="12"
@@ -894,9 +1166,6 @@ function InstrumentPlinth({
       {/* Interactive Stage */}
       <div
         onPointerDown={() => setIsInteracting(true)}
-        onPointerUp={() => setIsInteracting(false)}
-        onPointerCancel={() => setIsInteracting(false)}
-        onPointerLeave={() => setIsInteracting(false)}
         className="my-4 flex min-h-[200px] w-full items-center justify-center overflow-visible"
       >
         {item.render(resetKey)}
@@ -931,18 +1200,66 @@ function InstrumentPlinth({
 /* EXHIBITION PAGE                                                            */
 /* -------------------------------------------------------------------------- */
 
+function parseInitialHash(): {
+  suite: SuiteFilter;
+  q: string;
+  focusNum: string | null;
+} {
+  if (typeof window === "undefined") {
+    return { suite: "ALL", q: "", focusNum: null };
+  }
+  try {
+    const raw = window.location.hash.replace(/^#/, "");
+    const params = new URLSearchParams(raw);
+    const s = params.get("suite")?.toUpperCase() as SuiteFilter | undefined;
+    const validSuite = SUITE_TABS.some((t) => t.id === s) ? s! : "ALL";
+    const q = params.get("q") ?? "";
+    const focusNum = params.get("focus");
+    return { suite: validSuite, q, focusNum };
+  } catch {
+    return { suite: "ALL", q: "", focusNum: null };
+  }
+}
+
 function ExhibitionApp() {
-  const [suite, setSuite] = useState<SuiteFilter>("ALL");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [focusedItem, setFocusedItem] = useState<FocusInstrument | null>(null);
+  const initialHash = useMemo(() => parseInitialHash(), []);
+  const [suite, setSuite] = useState<SuiteFilter>(initialHash.suite);
+  const [searchQuery, setSearchQuery] = useState(initialHash.q);
+  const [focusedItem, setFocusedItem] = useState<FocusInstrument | null>(() => {
+    if (!initialHash.focusNum) return null;
+    return INSTRUMENTS.find((i) => i.num === initialHash.focusNum) ?? null;
+  });
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const { toggleTheme } = useThemeTokens();
+  const { mode, toggleTheme } = useThemeTokens();
   const { toggle: toggleAudio, playClick } = useTactileSound();
 
-  // Global keyboard shortcuts: D (theme), M (sound) — ignored in text inputs
+  // Sync URL hash state cleanly for shareable deep-links (#suite=&theme=&focus=&q=)
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (suite !== "ALL") params.set("suite", suite);
+    if (searchQuery.trim()) params.set("q", searchQuery.trim());
+    if (focusedItem) params.set("focus", focusedItem.num);
+    if (mode === "dark") params.set("theme", "dark");
+    const nextHash = params.toString();
+    const target = nextHash ? `#${nextHash}` : window.location.pathname + window.location.search;
+    if (
+      (nextHash ? `#${nextHash}` : "") !== window.location.hash
+    ) {
+      window.history.replaceState(null, "", target);
+    }
+  }, [suite, searchQuery, focusedItem, mode]);
+
+  // Global keyboard shortcuts: / or Cmd/Ctrl+K (palette), D (theme), M (sound)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -955,7 +1272,10 @@ function ExhibitionApp() {
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-      if (e.key === "d" || e.key === "D") {
+      if (e.key === "/") {
+        e.preventDefault();
+        setPaletteOpen(true);
+      } else if (e.key === "d" || e.key === "D") {
         e.preventDefault();
         playClick(1);
         toggleTheme();
@@ -1039,7 +1359,7 @@ function ExhibitionApp() {
         <HeroWaveDivider />
       </header>
 
-      {/* Floating Sticky Control Bar */}
+      {/* Floating Sticky Control Bar + Lab Strip */}
       <StickyControlBar
         suite={suite}
         onSuiteChange={setSuite}
@@ -1047,7 +1367,10 @@ function ExhibitionApp() {
         onSearchChange={setSearchQuery}
         visibleCount={visibleInstruments.length}
         searchInputRef={searchInputRef}
+        onOpenPalette={() => setPaletteOpen(true)}
       />
+
+      <LabControlStrip />
 
       {/* Architectural Component Gallery Grid */}
       <main className="mx-auto max-w-[1200px] px-6 pb-20 md:px-10">
@@ -1140,6 +1463,10 @@ function ExhibitionApp() {
               </span>
               <span>·</span>
               <span>
+                <strong style={{ color: COLORS.inkPrimary }}>/</strong> Palette
+              </span>
+              <span>·</span>
+              <span>
                 <strong style={{ color: COLORS.inkPrimary }}>ESC</strong> Close
               </span>
             </div>
@@ -1183,6 +1510,17 @@ function ExhibitionApp() {
         instrument={focusedItem}
         onClose={() => setFocusedItem(null)}
       />
+
+      {/* Quick-Jump Command Palette */}
+      <CommandPaletteModal
+        open={paletteOpen}
+        instruments={INSTRUMENTS}
+        onSelect={(inst) => setFocusedItem(inst)}
+        onClose={() => setPaletteOpen(false)}
+      />
+
+      {/* 120Hz Telemetry HUD Pill */}
+      <TelemetryHudPill />
     </div>
   );
 }
@@ -1191,7 +1529,9 @@ export default function App() {
   return (
     <TactileThemeProvider>
       <TactileSoundProvider defaultEnabled={false}>
-        <ExhibitionApp />
+        <TactileLabProvider>
+          <ExhibitionApp />
+        </TactileLabProvider>
       </TactileSoundProvider>
     </TactileThemeProvider>
   );

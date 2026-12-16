@@ -8,6 +8,7 @@ import {
 import { OdometerValue } from "../primitives/OdometerText";
 import {
   COLORS,
+  FOCUS_RING_CLASS,
   FONT_STACK,
   PRESS_SHADOW,
   PRESS_SPRING,
@@ -62,7 +63,7 @@ export function TactileActionPill({
         color: COLORS.hardwareInk,
         fontFamily: FONT_STACK,
       }}
-      className="relative inline-flex h-[44px] cursor-pointer items-center justify-center gap-2 rounded-full px-7 text-[13px] font-semibold tracking-wider select-none outline-none focus-visible:ring-2 focus-visible:ring-black/20 focus-visible:ring-offset-4"
+      className={`relative inline-flex h-[44px] cursor-pointer items-center justify-center gap-2 rounded-full px-7 text-[13px] font-semibold tracking-wider select-none outline-none ${FOCUS_RING_CLASS} focus-visible:ring-offset-4`}
     >
       <span>{label}</span>
       {pulseCount > 0 && (
@@ -239,7 +240,7 @@ export function HoldToConfirmPill({
           touchAction: "none",
           fontFamily: FONT_STACK,
         }}
-        className="relative inline-flex cursor-pointer items-center justify-center rounded-full px-6 outline-none focus-visible:ring-2 focus-visible:ring-black/20 focus-visible:ring-offset-4"
+        className={`relative inline-flex cursor-pointer items-center justify-center rounded-full px-6 outline-none ${FOCUS_RING_CLASS} focus-visible:ring-offset-4`}
       >
         <OdometerValue
           value={confirmed ? doneLabel : idleLabel}

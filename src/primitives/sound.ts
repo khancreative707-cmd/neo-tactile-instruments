@@ -6,23 +6,44 @@ import React, {
   useState,
 } from "react";
 
+export type SoundVoice = "ceramic" | "brass" | "thock";
+
+export const SOUND_VOICES: SoundVoice[] = ["ceramic", "brass", "thock"];
+
 interface SoundContextValue {
   enabled: boolean;
+  voice: SoundVoice;
+  impulseSeq: number;
   toggle: () => void;
+  setVoice: (v: SoundVoice) => void;
+  cycleVoice: () => void;
   playClick: (intensity?: number) => void;
   playConfirm: () => void;
 }
 
 const SoundContext = createContext<SoundContextValue>({
   enabled: false,
+  voice: "ceramic",
+  impulseSeq: 0,
   toggle: () => {},
+  setVoice: () => {},
+  cycleVoice: () => {},
   playClick: () => {},
   playConfirm: () => {},
 });
 
+const VOICE_PARAMS: Record<
+  SoundVoice,
+  { freq: number; q: number; decay: number; type: BiquadFilterType; gain: number }
+> = {
+  ceramic: { freq: 2800, q: 2.4, decay: 0.0045, type: "bandpass", gain: 0.12 },
+  brass: { freq: 4300, q: 4.0, decay: 0.0055, type: "bandpass", gain: 0.11 },
+  thock: { freq: 920, q: 1.3, decay: 0.0075, type: "lowpass", gain: 0.16 },
+};
+
 /**
- * Provides Web Audio API synthesized 4ms damped mechanical micro-clicks
- * whenever any tactile control crosses a detent.
+ * Provides Web Audio API synthesized mechanical micro-clicks with selectable voices
+ * (Ceramic, Brass, Thock) and live impulse sequence notifications.
  */
 export function TactileSoundProvider({
   children,
@@ -32,9 +53,14 @@ export function TactileSoundProvider({
   defaultEnabled?: boolean;
 }) {
   const [enabled, setEnabled] = useState(defaultEnabled);
+  const [voice, setVoice] = useState<SoundVoice>("ceramic");
+  const [impulseSeq, setImpulseSeq] = useState(0);
+
   const ctxRef = useRef<AudioContext | null>(null);
   const noiseBufferRef = useRef<AudioBuffer | null>(null);
   const lastClickTimeRef = useRef(0);
+  const voiceRef = useRef(voice);
+  voiceRef.current = voice;
 
   const ensureContext = useCallback(() => {
     if (typeof window === "undefined") return null;
@@ -50,13 +76,12 @@ export function TactileSoundProvider({
       void ctxRef.current.resume();
     }
     if (!noiseBufferRef.current && ctxRef.current) {
-      // Pre-generate a short 6ms damped impulse/noise burst buffer
       const sr = ctxRef.current.sampleRate;
-      const len = Math.max(1, Math.floor(sr * 0.006));
+      const len = Math.max(1, Math.floor(sr * 0.008));
       const buf = ctxRef.current.createBuffer(1, len, sr);
       const data = buf.getChannelData(0);
       for (let i = 0; i < len; i++) {
-        const env = Math.exp((-i / len) * 6.5);
+        const env = Math.exp((-i / len) * 6.0);
         data[i] = (Math.random() * 2 - 1) * env;
       }
       noiseBufferRef.current = buf;
@@ -64,98 +89,89 @@ export function TactileSoundProvider({
     return ctxRef.current;
   }, []);
 
-  const playClick = useCallback(
-    (intensity = 1) => {
-      if (!enabled) return;
-      const nowMs = performance.now();
-      // Subtle rate-limit (~18ms) so ultra-fast flings stay crisp, never muddy
-      if (nowMs - lastClickTimeRef.current < 18) return;
-      lastClickTimeRef.current = nowMs;
-
+  const triggerBurst = useCallback(
+    (v: SoundVoice, intensity = 1, offsetSec = 0) => {
       const ctx = ensureContext();
       if (!ctx || !noiseBufferRef.current) return;
 
-      const t = ctx.currentTime;
+      const cfg = VOICE_PARAMS[v];
+      const t = ctx.currentTime + offsetSec;
       const src = ctx.createBufferSource();
       src.buffer = noiseBufferRef.current;
 
       const filter = ctx.createBiquadFilter();
-      filter.type = "bandpass";
-      filter.frequency.setValueAtTime(2800, t);
-      filter.Q.setValueAtTime(2.4, t);
+      filter.type = cfg.type;
+      filter.frequency.setValueAtTime(cfg.freq, t);
+      filter.Q.setValueAtTime(cfg.q, t);
 
       const gain = ctx.createGain();
-      const peak = Math.min(0.22, Math.max(0.03, 0.12 * intensity));
+      const peak = Math.min(0.24, Math.max(0.03, cfg.gain * intensity));
       gain.gain.setValueAtTime(peak, t);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.0045);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + cfg.decay);
 
       src.connect(filter);
       filter.connect(gain);
       gain.connect(ctx.destination);
 
       src.start(t);
-      src.stop(t + 0.006);
+      src.stop(t + 0.008);
     },
-    [enabled, ensureContext]
+    [ensureContext]
+  );
+
+  const playClick = useCallback(
+    (intensity = 1) => {
+      if (!enabled) return;
+      const nowMs = performance.now();
+      if (nowMs - lastClickTimeRef.current < 18) return;
+      lastClickTimeRef.current = nowMs;
+      triggerBurst(voiceRef.current, intensity);
+      setImpulseSeq((s) => (s + 1) % 10000);
+    },
+    [enabled, triggerBurst]
   );
 
   const playConfirm = useCallback(() => {
     if (!enabled) return;
-    const ctx = ensureContext();
-    if (!ctx || !noiseBufferRef.current) return;
-
-    // Two crisp tightly spaced mechanical ticks for confirmation snap
-    [0, 0.045].forEach((offset, idx) => {
-      const t = ctx.currentTime + offset;
-      const src = ctx.createBufferSource();
-      src.buffer = noiseBufferRef.current!;
-
-      const filter = ctx.createBiquadFilter();
-      filter.type = "highpass";
-      filter.frequency.setValueAtTime(idx === 0 ? 2200 : 3400, t);
-
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(idx === 0 ? 0.14 : 0.18, t);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.006);
-
-      src.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-
-      src.start(t);
-      src.stop(t + 0.007);
-    });
-  }, [enabled, ensureContext]);
+    triggerBurst(voiceRef.current, 1.15, 0);
+    triggerBurst(voiceRef.current, 1.35, 0.045);
+    setImpulseSeq((s) => (s + 1) % 10000);
+  }, [enabled, triggerBurst]);
 
   const toggle = useCallback(() => {
     setEnabled((prev) => {
       const next = !prev;
       if (next) {
-        const ctx = ensureContext();
-        if (ctx && noiseBufferRef.current) {
-          const t = ctx.currentTime;
-          const src = ctx.createBufferSource();
-          src.buffer = noiseBufferRef.current;
-          const filter = ctx.createBiquadFilter();
-          filter.type = "bandpass";
-          filter.frequency.setValueAtTime(3000, t);
-          const gain = ctx.createGain();
-          gain.gain.setValueAtTime(0.11, t);
-          gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.005);
-          src.connect(filter);
-          filter.connect(gain);
-          gain.connect(ctx.destination);
-          src.start(t);
-          src.stop(t + 0.006);
-        }
+        triggerBurst(voiceRef.current, 1);
       }
       return next;
     });
-  }, [ensureContext]);
+  }, [triggerBurst]);
+
+  const cycleVoice = useCallback(() => {
+    setVoice((prev) => {
+      const next =
+        SOUND_VOICES[(SOUND_VOICES.indexOf(prev) + 1) % SOUND_VOICES.length];
+      voiceRef.current = next;
+      if (enabled) triggerBurst(next, 1.1);
+      return next;
+    });
+  }, [enabled, triggerBurst]);
 
   return React.createElement(
     SoundContext.Provider,
-    { value: { enabled, toggle, playClick, playConfirm } },
+    {
+      value: {
+        enabled,
+        voice,
+        impulseSeq,
+        toggle,
+        setVoice,
+        cycleVoice,
+        playClick,
+        playConfirm,
+      },
+    },
     children
   );
 }

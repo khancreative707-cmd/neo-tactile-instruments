@@ -1,5 +1,6 @@
 export * from "./primitives/physics";
 export * from "./primitives/theme";
+export * from "./primitives/lab";
 export * from "./primitives/sound";
 export * from "./primitives/OdometerText";
 export * from "./primitives/GaussianTick";

@@ -15,6 +15,7 @@ import { OdometerValue } from "../primitives/OdometerText";
 import {
   COLORS,
   DETENT_SPRING,
+  FOCUS_RING_CLASS,
   PRESS_SPRING,
   UNIFIED_SHADOW,
   clamp,
@@ -41,8 +42,8 @@ const TRACK_TOP = PILL_H + 14;
 const TOTAL_HEIGHT = TRACK_TOP + MAX_BAR_HEIGHT + 14;
 const TOTAL_SECONDS = 90; // 01:30
 
-function formatTime(secs: number): string {
-  const s = clamp(Math.round(secs), 0, TOTAL_SECONDS);
+function formatTime(secs: number, maxSecs = TOTAL_SECONDS): string {
+  const s = clamp(Math.round(secs), 0, maxSecs);
   const mm = Math.floor(s / 60);
   const ss = s % 60;
   return `${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
@@ -76,6 +77,8 @@ export function WaveTimelineScrubber({
   const barRefs = useRef<(HTMLDivElement | null)[]>([]);
   const animRef = useRef<AnimationPlaybackControls | null>(null);
   const curSecRef = useRef(initial);
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
@@ -122,11 +125,11 @@ export function WaveTimelineScrubber({
       if (rounded !== curSecRef.current) {
         curSecRef.current = rounded;
         setDisplaySec(rounded);
-        if (!isPlaying) playClickRef.current(0.65);
+        if (!isPlayingRef.current) playClickRef.current(0.65);
         onChangeRef.current?.(rounded);
       }
     });
-  }, [durationSeconds, floatSec, isPlaying, syncVisuals]);
+  }, [durationSeconds, floatSec, syncVisuals]);
 
   // Smooth playback loop when playing
   useEffect(() => {
@@ -227,7 +230,7 @@ export function WaveTimelineScrubber({
           boxShadow: isPlaying ? "none" : COLORS.wellHighlight,
           filter: isPlaying ? UNIFIED_SHADOW : "none",
         }}
-        className="mb-3 flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-black/20"
+        className={`mb-3 flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 outline-none ${FOCUS_RING_CLASS}`}
       >
         {isPlaying ? (
           <svg
@@ -261,7 +264,7 @@ export function WaveTimelineScrubber({
         aria-valuemin={0}
         aria-valuemax={durationSeconds}
         aria-valuenow={displaySec}
-        aria-valuetext={formatTime(displaySec)}
+        aria-valuetext={formatTime(displaySec, durationSeconds)}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -275,7 +278,7 @@ export function WaveTimelineScrubber({
         }}
         className={[
           "relative outline-none rounded-2xl",
-          "focus-visible:ring-2 focus-visible:ring-black/15 focus-visible:ring-offset-4",
+          `${FOCUS_RING_CLASS} focus-visible:ring-offset-4`,
           isDragging ? "cursor-grabbing" : "cursor-grab",
         ].join(" ")}
       >
@@ -326,7 +329,7 @@ export function WaveTimelineScrubber({
             }}
           >
             <OdometerValue
-              value={formatTime(displaySec)}
+              value={formatTime(displaySec, durationSeconds)}
               fontSize={13}
               slotHeight={18}
               charWidth="8.2px"

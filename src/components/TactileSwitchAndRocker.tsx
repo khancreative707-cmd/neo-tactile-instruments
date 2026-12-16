@@ -15,6 +15,7 @@ import { OdometerValue } from "../primitives/OdometerText";
 import {
   COLORS,
   DETENT_SPRING,
+  FOCUS_RING_CLASS,
   PRESS_SPRING,
   UNIFIED_SHADOW,
   clamp,
@@ -210,7 +211,7 @@ export function TactileSwitch({
       }}
       className={[
         "relative flex items-center rounded-full select-none outline-none",
-        "focus-visible:ring-2 focus-visible:ring-black/15 focus-visible:ring-offset-4",
+        `${FOCUS_RING_CLASS} focus-visible:ring-offset-4`,
         isPressed ? "cursor-grabbing" : "cursor-pointer",
       ].join(" ")}
     >
@@ -454,7 +455,7 @@ export function DetentRocker({
       }}
       className={[
         "relative flex items-center rounded-full select-none outline-none",
-        "focus-visible:ring-2 focus-visible:ring-black/15 focus-visible:ring-offset-4",
+        `${FOCUS_RING_CLASS} focus-visible:ring-offset-4`,
         isDragging ? "cursor-grabbing" : "cursor-grab",
       ].join(" ")}
     >

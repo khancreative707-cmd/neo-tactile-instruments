@@ -15,6 +15,7 @@ import { OdometerValue } from "../primitives/OdometerText";
 import {
   COLORS,
   DETENT_SPRING,
+  FOCUS_RING_CLASS,
   PRESS_SPRING,
   UNIFIED_SHADOW,
   applyRubberBand,
@@ -202,7 +203,7 @@ export function ElasticRangeSlider({
       }}
       className={[
         "relative flex items-center outline-none rounded-full",
-        "focus-visible:ring-2 focus-visible:ring-black/15 focus-visible:ring-offset-6",
+        `${FOCUS_RING_CLASS} focus-visible:ring-offset-6`,
         isDragging ? "cursor-grabbing" : "cursor-grab",
       ].join(" ")}
     >
@@ -541,7 +542,7 @@ export function DualIntervalSlider({
           filter: UNIFIED_SHADOW,
           willChange: "transform",
         }}
-        className="outline-none focus-visible:ring-2 focus-visible:ring-black/25 rounded-full"
+        className={`outline-none ${FOCUS_RING_CLASS} rounded-full`}
       >
         <motion.div
           animate={{ scale: activeThumb === "lo" ? 0.96 : 1 }}
@@ -582,7 +583,7 @@ export function DualIntervalSlider({
           filter: UNIFIED_SHADOW,
           willChange: "transform",
         }}
-        className="outline-none focus-visible:ring-2 focus-visible:ring-black/25 rounded-full"
+        className={`outline-none ${FOCUS_RING_CLASS} rounded-full`}
       >
         <motion.div
           animate={{ scale: activeThumb === "hi" ? 0.96 : 1 }}

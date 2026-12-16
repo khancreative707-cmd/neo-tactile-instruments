@@ -19,12 +19,14 @@ import {
   UNIFIED_SHADOW,
   clamp,
   gaussianFactor,
+  getLocalCoords,
   lerp,
   mixTickRgb,
   useInertialDrag,
 } from "../primitives/physics";
 import { useTactileSound } from "../primitives/sound";
 import { useThemeTokens } from "../primitives/theme";
+import { useTactileLab } from "../primitives/lab";
 
 /* -------------------------------------------------------------------------- */
 /* 22 / PERCEPTUAL SPECTRUM HUE RULER                                         */
@@ -61,6 +63,10 @@ export function PerceptualHueRuler() {
   const { playClick } = useTactileSound();
   const playClickRef = useRef(playClick);
   playClickRef.current = playClick;
+  const { patchEnabled } = useTactileLab();
+  const { setOverrides } = useThemeTokens();
+  const patchRef = useRef(patchEnabled);
+  patchRef.current = patchEnabled;
 
   const sync = useCallback((h: number) => {
     const clamped = clamp(h, 0, 360);
@@ -93,15 +99,19 @@ export function PerceptualHueRuler() {
         if (Math.abs(rounded - curRef.current) >= 4) playClickRef.current(0.65);
         curRef.current = rounded;
         setHue(rounded);
+        if (patchRef.current) {
+          setOverrides((prev) => ({ ...prev, accentHue: rounded }));
+        }
       }
     });
-  }, [mvHue, sync]);
+  }, [mvHue, setOverrides, sync]);
 
   const ptrId = useRef(-1);
   const hueFromX = (cx: number) => {
-    const r = trackRef.current?.getBoundingClientRect();
-    if (!r) return 0;
-    return clamp(((cx - r.left) / r.width) * 360, 0, 360);
+    const el = trackRef.current;
+    if (!el) return 0;
+    const local = getLocalCoords(el, cx, 0);
+    return clamp((local.x / local.width) * 360, 0, 360);
   };
 
   const hex = hslToHex(hue, 86, 58);
@@ -139,6 +149,12 @@ export function PerceptualHueRuler() {
           Math.round(mvHue.get()),
           DETENT_SPRING
         );
+      }}
+      onPointerCancel={(e) => {
+        if (ptrId.current === e.pointerId) {
+          ptrId.current = -1;
+          setIsDragging(false);
+        }
       }}
       onKeyDown={(e) => {
         if (e.key === "ArrowRight") {
@@ -300,9 +316,10 @@ export function KelvinTempDial() {
 
   const ptrId = useRef(-1);
   const kFromX = (cx: number) => {
-    const r = trackRef.current?.getBoundingClientRect();
-    if (!r) return 4800;
-    const rel = clamp((cx - r.left) / r.width, 0, 1);
+    const el = trackRef.current;
+    if (!el) return 4800;
+    const local = getLocalCoords(el, cx, 0);
+    const rel = clamp(local.x / local.width, 0, 1);
     return K_MIN + rel * (K_MAX - K_MIN);
   };
 
@@ -339,6 +356,12 @@ export function KelvinTempDial() {
           Math.round(mvK.get() / 100) * 100,
           DETENT_SPRING
         );
+      }}
+      onPointerCancel={(e) => {
+        if (ptrId.current === e.pointerId) {
+          ptrId.current = -1;
+          setIsDragging(false);
+        }
       }}
       onKeyDown={(e) => {
         if (e.key === "ArrowRight") {
@@ -489,10 +512,11 @@ export function OpticalLoupeInspector() {
 
   const ptrId = useRef(-1);
   const moveLoupe = (cx: number, cy: number) => {
-    const r = fieldRef.current?.getBoundingClientRect();
-    if (!r) return;
-    mvX.set(clamp(cx - r.left, 24, LOUPE_W - 24));
-    mvY.set(clamp(cy - r.top, 24, LOUPE_H - 24));
+    const el = fieldRef.current;
+    if (!el) return;
+    const local = getLocalCoords(el, cx, cy);
+    mvX.set(clamp(local.x, 24, LOUPE_W - 24));
+    mvY.set(clamp(local.y, 24, LOUPE_H - 24));
   };
 
   return (
@@ -515,6 +539,12 @@ export function OpticalLoupeInspector() {
         setIsDragging(false);
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      }}
+      onPointerCancel={(e) => {
+        if (ptrId.current === e.pointerId) {
+          ptrId.current = -1;
+          setIsDragging(false);
         }
       }}
       style={{
@@ -651,9 +681,10 @@ export function BipolarExposureBar() {
 
   const ptrId = useRef(-1);
   const stepFromX = (cx: number) => {
-    const r = trackRef.current?.getBoundingClientRect();
-    if (!r) return 0;
-    const rel = clamp((cx - r.left) / r.width, 0, 1);
+    const el = trackRef.current;
+    if (!el) return 0;
+    const local = getLocalCoords(el, cx, 0);
+    const rel = clamp(local.x / local.width, 0, 1);
     return rel * 30 - 15;
   };
 
@@ -689,6 +720,12 @@ export function BipolarExposureBar() {
           e.currentTarget.releasePointerCapture(e.pointerId);
         }
         animRef.current = animate(mvStep, Math.round(mvStep.get()), DETENT_SPRING);
+      }}
+      onPointerCancel={(e) => {
+        if (ptrId.current === e.pointerId) {
+          ptrId.current = -1;
+          setIsDragging(false);
+        }
       }}
       onKeyDown={(e) => {
         if (e.key === "ArrowRight") {
@@ -780,8 +817,11 @@ const PSEUDO_NOISE = [
 
 export function PatternDitherSwitcher() {
   const [patIdx, setPatIdx] = useState(1);
+  const patIdxRef = useRef(1);
   const mvStop = useMotionValue(1);
   const { playClick } = useTactileSound();
+  const playClickRef = useRef(playClick);
+  playClickRef.current = playClick;
 
   const { isDragging, springTo, handlers } = useInertialDrag({
     motionValue: mvStop,
@@ -795,12 +835,13 @@ export function PatternDitherSwitcher() {
   useEffect(() => {
     return mvStop.on("change", (latest) => {
       const next = Math.round(clamp(latest, 0, 4));
-      if (next !== patIdx) {
+      if (next !== patIdxRef.current) {
+        patIdxRef.current = next;
         setPatIdx(next);
-        playClick(0.95);
+        playClickRef.current(0.95);
       }
     });
-  }, [mvStop, patIdx, playClick]);
+  }, [mvStop]);
 
   const computeDot = (r: number, c: number) => {
     const cx = r - 3;

@@ -21,11 +21,13 @@ import {
   UNIFIED_SHADOW,
   clamp,
   gaussianFactor,
+  getLocalCoords,
   mixTickRgb,
   useInertialDrag,
 } from "../primitives/physics";
 import { useTactileSound } from "../primitives/sound";
 import { useThemeTokens } from "../primitives/theme";
+import { useTactileLab } from "../primitives/lab";
 
 /* -------------------------------------------------------------------------- */
 /* 33 / MAGNETIC OTP / PIN CAPSULE STRIP                                      */
@@ -203,6 +205,7 @@ export function MagneticOtpStrip() {
 
 const PTR_TICKS = 9;
 const PTR_THRESHOLD = 78;
+const PTR_PULL_TRIGGER = PTR_THRESHOLD * 0.75;
 
 export function ElasticPullToRefresh() {
   const [status, setStatus] = useState<"PULL DOWN" | "RELEASE" | "SYNCING" | "SYNCED">(
@@ -212,6 +215,7 @@ export function ElasticPullToRefresh() {
   const contentRef = useRef<HTMLDivElement | null>(null);
   const tickRefs = useRef<(HTMLDivElement | null)[]>([]);
   const animRef = useRef<AnimationPlaybackControls | null>(null);
+  const timersRef = useRef<number[]>([]);
   const statusRef = useRef(status);
   const { playClick, playConfirm } = useTactileSound();
   const playClickRef = useRef(playClick);
@@ -220,12 +224,19 @@ export function ElasticPullToRefresh() {
   playConfirmRef.current = playConfirm;
   const { tokens } = useThemeTokens();
 
+  useEffect(() => {
+    return () => {
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current = [];
+    };
+  }, []);
+
   const sync = useCallback((y: number) => {
     const c = clamp(y, 0, 120);
     if (contentRef.current) {
       contentRef.current.style.transform = `translate3d(0, ${c.toFixed(1)}px, 0)`;
     }
-    const norm = c / PTR_THRESHOLD;
+    const norm = c / PTR_PULL_TRIGGER;
     for (let i = 0; i < PTR_TICKS; i++) {
       const el = tickRefs.current[i];
       if (!el) continue;
@@ -254,7 +265,7 @@ export function ElasticPullToRefresh() {
     return pullY.on("change", (y) => {
       sync(y);
       if (statusRef.current === "SYNCING") return;
-      const next = y >= PTR_THRESHOLD ? "RELEASE" : "PULL DOWN";
+      const next = y >= PTR_PULL_TRIGGER ? "RELEASE" : "PULL DOWN";
       if (next !== statusRef.current && statusRef.current !== "SYNCED") {
         statusRef.current = next;
         setStatus(next);
@@ -263,7 +274,7 @@ export function ElasticPullToRefresh() {
     });
   }, [pullY, sync]);
 
-  const dragRef = useRef({ active: false, id: -1, startY: 0 });
+  const dragRef = useRef({ active: false, id: -1, startY: 0, scale: 1 });
 
   return (
     <div
@@ -271,14 +282,17 @@ export function ElasticPullToRefresh() {
         if (status === "SYNCING") return;
         animRef.current?.stop();
         e.currentTarget.setPointerCapture(e.pointerId);
-        dragRef.current = { active: true, id: e.pointerId, startY: e.clientY };
+        const scale = e.currentTarget.offsetHeight
+          ? e.currentTarget.getBoundingClientRect().height / e.currentTarget.offsetHeight
+          : 1;
+        dragRef.current = { active: true, id: e.pointerId, startY: e.clientY, scale: scale || 1 };
         statusRef.current = "PULL DOWN";
         setStatus("PULL DOWN");
       }}
       onPointerMove={(e) => {
         const d = dragRef.current;
         if (!d.active || d.id !== e.pointerId) return;
-        const dy = Math.max(0, e.clientY - d.startY);
+        const dy = Math.max(0, (e.clientY - d.startY) / d.scale);
         // Elastic damping after threshold
         const damped =
           dy <= PTR_THRESHOLD
@@ -293,21 +307,30 @@ export function ElasticPullToRefresh() {
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           e.currentTarget.releasePointerCapture(e.pointerId);
         }
-        if (pullY.get() >= PTR_THRESHOLD * 0.75) {
+        if (pullY.get() >= PTR_PULL_TRIGGER) {
           statusRef.current = "SYNCING";
           setStatus("SYNCING");
           animRef.current = animate(pullY, 46, DETENT_SPRING);
-          window.setTimeout(() => {
+          const t1 = window.setTimeout(() => {
             statusRef.current = "SYNCED";
             setStatus("SYNCED");
             playConfirmRef.current();
             animRef.current = animate(pullY, 0, DETENT_SPRING);
-            window.setTimeout(() => {
+            const t2 = window.setTimeout(() => {
               statusRef.current = "PULL DOWN";
               setStatus("PULL DOWN");
             }, 1100);
+            timersRef.current.push(t2);
           }, 850);
+          timersRef.current.push(t1);
         } else {
+          animRef.current = animate(pullY, 0, DETENT_SPRING);
+        }
+      }}
+      onPointerCancel={(e) => {
+        const d = dragRef.current;
+        if (d.active && d.id === e.pointerId) {
+          d.active = false;
           animRef.current = animate(pullY, 0, DETENT_SPRING);
         }
       }}
@@ -432,8 +455,8 @@ export function RadialSpeedDialFab() {
               transition={DETENT_SPRING}
               style={{
                 position: "absolute",
-                right: 33,
-                bottom: 33,
+                right: 34,
+                bottom: 31,
                 width: 4,
                 height: 10,
                 borderRadius: 9999,
@@ -588,9 +611,10 @@ export function WorkflowMilestoneRuler() {
 
   const ptrId = useRef(-1);
   const stepFromX = (cx: number) => {
-    const r = trackRef.current?.getBoundingClientRect();
-    if (!r) return 1;
-    const rel = clamp((cx - r.left) / r.width, 0, 1);
+    const el = trackRef.current;
+    if (!el) return 1;
+    const local = getLocalCoords(el, cx, 0);
+    const rel = clamp(local.x / local.width, 0, 1);
     return 1 + rel * (MS_STEPS - 1);
   };
 
@@ -623,6 +647,12 @@ export function WorkflowMilestoneRuler() {
           e.currentTarget.releasePointerCapture(e.pointerId);
         }
         animRef.current = animate(mvStep, Math.round(mvStep.get()), DETENT_SPRING);
+      }}
+      onPointerCancel={(e) => {
+        if (ptrId.current === e.pointerId) {
+          ptrId.current = -1;
+          setIsDragging(false);
+        }
       }}
       onKeyDown={(e) => {
         if (e.key === "ArrowRight") {
@@ -848,6 +878,7 @@ export function PrecisionRatingRuler() {
   const playClickRef = useRef(playClick);
   playClickRef.current = playClick;
   const { tokens } = useThemeTokens();
+  const { curveOverlay } = useTactileLab();
 
   const sync = useCallback((s: number) => {
     const c = clamp(s, 0, 10);
@@ -887,9 +918,10 @@ export function PrecisionRatingRuler() {
 
   const ptrId = useRef(-1);
   const scoreFromX = (cx: number) => {
-    const r = trackRef.current?.getBoundingClientRect();
-    if (!r) return 8.6;
-    return clamp(((cx - r.left) / r.width) * 10, 0, 10);
+    const el = trackRef.current;
+    if (!el) return 8.6;
+    const local = getLocalCoords(el, cx, 0);
+    return clamp((local.x / local.width) * 10, 0, 10);
   };
 
   // Morph geometric mouth curve smoothly from frown (-4) to neutral (0) to smile (+6)
@@ -927,6 +959,12 @@ export function PrecisionRatingRuler() {
         const snapped = Math.round(mvScore.get() * 5) / 5;
         animRef.current = animate(mvScore, snapped, DETENT_SPRING);
       }}
+      onPointerCancel={(e) => {
+        if (ptrId.current === e.pointerId) {
+          ptrId.current = -1;
+          setIsDragging(false);
+        }
+      }}
       onKeyDown={(e) => {
         if (e.key === "ArrowRight") {
           e.preventDefault();
@@ -947,6 +985,26 @@ export function PrecisionRatingRuler() {
         className="pointer-events-none absolute inset-x-0 flex items-end justify-between"
         style={{ top: 52, height: 44 }}
       >
+        {curveOverlay && (
+          <svg
+            viewBox={`0 0 ${RT_W} 44`}
+            className="pointer-events-none absolute inset-0 z-30 overflow-visible"
+          >
+            <path
+              d={Array.from({ length: 48 }, (_, i) => {
+                const x = (i / 47) * RT_W;
+                const cx = (score / 10) * RT_W;
+                const h = 12 + 32 * gaussianFactor(Math.abs(x - cx), 32);
+                return `${i === 0 ? "M" : "L"} ${x.toFixed(1)} ${(44 - h).toFixed(1)}`;
+              }).join(" ")}
+              fill="none"
+              stroke={COLORS.obsidian}
+              strokeWidth="1.5"
+              strokeDasharray="3 3"
+              opacity="0.55"
+            />
+          </svg>
+        )}
         {Array.from({ length: 26 }, (_, i) => (
           <div
             key={i}

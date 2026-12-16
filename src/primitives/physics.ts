@@ -5,6 +5,7 @@ import {
   type MotionValue,
 } from "framer-motion";
 import { LIGHT_TOKENS, type ThemeTokens } from "./theme";
+import { useTactileLab } from "./lab";
 
 export const COLORS = {
   canvas: "var(--bg-canvas)",
@@ -49,6 +50,9 @@ export const PRESS_SPRING = {
 
 export const RUBBER_BAND_FACTOR = 0.25;
 
+export const FOCUS_RING_CLASS =
+  "focus-visible:ring-2 focus-visible:ring-[var(--hardware-bg)]/30";
+
 export const FONT_STACK =
   '"Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
 
@@ -58,6 +62,28 @@ export function clamp(val: number, lo: number, hi: number): number {
 
 export function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * clamp(t, 0, 1);
+}
+
+/**
+ * Returns normalized local coordinates inside an element, compensating for any
+ * CSS transform scale (e.g., FocusStageModal's scale(1.16)).
+ */
+export function getLocalCoords(
+  el: HTMLElement,
+  clientX: number,
+  clientY: number
+): { x: number; y: number; width: number; height: number } {
+  const rect = el.getBoundingClientRect();
+  const w = el.offsetWidth || rect.width || 1;
+  const h = el.offsetHeight || rect.height || 1;
+  const scaleX = rect.width / w || 1;
+  const scaleY = rect.height / h || 1;
+  return {
+    x: (clientX - rect.left) / scaleX,
+    y: (clientY - rect.top) / scaleY,
+    width: w,
+    height: h,
+  };
 }
 
 /**
@@ -130,23 +156,17 @@ export interface UseInertialDragOptions {
   motionValue: MotionValue<number>;
   min: number;
   max: number;
-  /** Pixels of pointer movement per 1 unit of motionValue. */
   pixelsPerUnit: number;
-  /** Drag axis: 'x' | 'y'. Defaults to 'x'. */
   axis?: "x" | "y";
-  /** If true, dragging negative (left/up) increments the value. Defaults to true. */
   invertDirection?: boolean;
-  /** Inertial projection decay in seconds. Defaults to 0.2. */
   decaySeconds?: number;
-  /** Snap step size (usually 1 for integers). Defaults to 1. */
   snapStep?: number;
-  /** Optional custom target callback when releasing. */
   onSnapEnd?: (target: number) => void;
 }
 
 /**
  * Shared 1:1 PointerEvents drag + velocity sampling + elastic rubber-band +
- * critically-damped inertial detent snap hook.
+ * scale-safe coordinate handling + critically-damped inertial detent snap hook.
  */
 export function useInertialDrag({
   motionValue,
@@ -161,17 +181,25 @@ export function useInertialDrag({
 }: UseInertialDragOptions) {
   const [isDragging, setIsDragging] = useState(false);
   const animRef = useRef<AnimationPlaybackControls | null>(null);
+  const { patchEnabled, spring, reportVelocity } = useTactileLab();
+
+  const activeSpring = patchEnabled
+    ? { type: "spring" as const, ...spring }
+    : DETENT_SPRING;
+
   const dragRef = useRef<{
     active: boolean;
     pointerId: number;
     startCoord: number;
     rawStart: number;
+    scale: number;
     samples: VelocitySample[];
   }>({
     active: false,
     pointerId: -1,
     startCoord: 0,
     rawStart: min,
+    scale: 1,
     samples: [],
   });
 
@@ -185,14 +213,15 @@ export function useInertialDrag({
       stopAnimation();
       const clamped = clamp(target, min, max);
       animRef.current = animate(motionValue, clamped, {
-        ...DETENT_SPRING,
+        ...activeSpring,
         velocity,
         onComplete: () => {
+          reportVelocity(0);
           onSnapEnd?.(clamped);
         },
       });
     },
-    [max, min, motionValue, onSnapEnd, stopAnimation]
+    [activeSpring, max, min, motionValue, onSnapEnd, reportVelocity, stopAnimation]
   );
 
   useEffect(() => {
@@ -211,6 +240,18 @@ export function useInertialDrag({
       if (e.pointerType === "mouse" && e.button !== 0) return;
       stopAnimation();
       e.currentTarget.setPointerCapture(e.pointerId);
+
+      const el = e.currentTarget;
+      const rect = el.getBoundingClientRect();
+      const scale =
+        axis === "x"
+          ? el.offsetWidth > 0
+            ? rect.width / el.offsetWidth
+            : 1
+          : el.offsetHeight > 0
+          ? rect.height / el.offsetHeight
+          : 1;
+
       const coord = axis === "x" ? e.clientX : e.clientY;
       const eff = motionValue.get();
       dragRef.current = {
@@ -218,6 +259,7 @@ export function useInertialDrag({
         pointerId: e.pointerId,
         startCoord: coord,
         rawStart: invertRubberBand(eff, min, max),
+        scale: scale || 1,
         samples: [{ t: performance.now(), v: eff }],
       };
       setIsDragging(true);
@@ -230,7 +272,7 @@ export function useInertialDrag({
       const drag = dragRef.current;
       if (!drag.active || drag.pointerId !== e.pointerId) return;
       const coord = axis === "x" ? e.clientX : e.clientY;
-      const delta = coord - drag.startCoord;
+      const delta = (coord - drag.startCoord) / drag.scale;
       const signedDelta = invertDirection ? -delta : delta;
       const raw = drag.rawStart + signedDelta / pixelsPerUnit;
       const eff = applyRubberBand(raw, min, max);
@@ -241,8 +283,13 @@ export function useInertialDrag({
       while (drag.samples.length > 2 && now - drag.samples[0].t > 100) {
         drag.samples.shift();
       }
+      if (drag.samples.length >= 2) {
+        const first = drag.samples[0];
+        const dt = (now - first.t) / 1000;
+        if (dt > 0.004) reportVelocity((eff - first.v) / dt);
+      }
     },
-    [axis, invertDirection, max, min, motionValue, pixelsPerUnit]
+    [axis, invertDirection, max, min, motionValue, pixelsPerUnit, reportVelocity]
   );
 
   const finishDrag = useCallback(
@@ -270,6 +317,8 @@ export function useInertialDrag({
         }
       }
 
+      reportVelocity(velocity);
+
       const current = motionValue.get();
       if (current < min || current > max) {
         springTo(current < min ? min : max, velocity * 0.35);
@@ -280,7 +329,7 @@ export function useInertialDrag({
       const snapped = Math.round(projected / snapStep) * snapStep;
       springTo(snapped, velocity);
     },
-    [decaySeconds, max, min, motionValue, snapStep, springTo]
+    [decaySeconds, max, min, motionValue, reportVelocity, snapStep, springTo]
   );
 
   return {

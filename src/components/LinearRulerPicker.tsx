@@ -9,6 +9,7 @@ import { useMotionValue } from "framer-motion";
 import { OdometerValue } from "../primitives/OdometerText";
 import {
   COLORS,
+  FOCUS_RING_CLASS,
   FONT_STACK,
   UNIFIED_SHADOW,
   clamp,
@@ -17,6 +18,7 @@ import {
   useRubberBand,
 } from "../primitives/physics";
 import { useTactileSound } from "../primitives/sound";
+import { useTactileLab } from "../primitives/lab";
 
 export interface LinearRulerPickerProps {
   min?: number;
@@ -103,6 +105,7 @@ export function LinearRulerPicker({
   const { playClick } = useTactileSound();
   const playClickRef = useRef(playClick);
   playClickRef.current = playClick;
+  const { curveOverlay } = useTactileLab();
 
   const rubber = useRubberBand(0, maxIndex);
   const { isDragging, springTo, stopAnimation, dragRef, handlers } =
@@ -269,11 +272,42 @@ export function LinearRulerPicker({
       }}
       className={[
         "relative w-full max-w-[360px] select-none outline-none",
-        "focus-visible:ring-2 focus-visible:ring-black/15 focus-visible:ring-offset-8 rounded-2xl",
+        `${FOCUS_RING_CLASS} focus-visible:ring-offset-8 rounded-2xl`,
         isDragging ? "cursor-grabbing" : "cursor-grab",
         className,
       ].join(" ")}
     >
+      {curveOverlay && (
+        <svg
+          aria-hidden="true"
+          viewBox="-160 0 320 50"
+          className="pointer-events-none absolute inset-x-0 z-30 mx-auto h-[50px] w-[320px] overflow-visible"
+          style={{ top: TRACK_TOP }}
+        >
+          <path
+            d={Array.from({ length: 65 }, (_, i) => {
+              const x = -155 + (i / 64) * 310;
+              const h = 12 + 38 * gaussianFactor(Math.abs(x), SIGMA);
+              return `${i === 0 ? "M" : "L"} ${x.toFixed(1)} ${(50 - h).toFixed(1)}`;
+            }).join(" ")}
+            fill="none"
+            stroke={COLORS.obsidian}
+            strokeWidth="1.5"
+            strokeDasharray="3 3"
+            opacity="0.55"
+          />
+          <text
+            x="88"
+            y="10"
+            fill={COLORS.muted}
+            fontSize="9"
+            fontWeight="600"
+            fontFamily={FONT_STACK}
+          >
+            σ=78px · 0.25x
+          </text>
+        </svg>
+      )}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 overflow-visible"

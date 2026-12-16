@@ -9,6 +9,7 @@ import { useMotionValue } from "framer-motion";
 import { OdometerValue } from "../primitives/OdometerText";
 import {
   COLORS,
+  FOCUS_RING_CLASS,
   UNIFIED_SHADOW,
   clamp,
   gaussianFactor,
@@ -200,7 +201,7 @@ export function InertialDrumPicker({
       }}
       className={[
         "relative flex w-[184px] items-center justify-center rounded-3xl select-none outline-none",
-        "focus-visible:ring-2 focus-visible:ring-black/15 focus-visible:ring-offset-4",
+        `${FOCUS_RING_CLASS} focus-visible:ring-offset-4`,
         isDragging ? "cursor-grabbing" : "cursor-ns-resize",
       ].join(" ")}
     >

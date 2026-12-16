@@ -3,10 +3,12 @@ import { motion } from "framer-motion";
 import {
   COLORS,
   DETENT_SPRING,
+  FOCUS_RING_CLASS,
   FONT_STACK,
   UNIFIED_SHADOW,
 } from "../primitives/physics";
 import { useTactileSound } from "../primitives/sound";
+import { useTactileLab } from "../primitives/lab";
 
 export interface SegmentedOption<T extends string = string> {
   value: T;
@@ -44,6 +46,10 @@ export function MagneticSegmentedControl<T extends string = string>({
     options.findIndex((o) => o.value === activeValue)
   );
   const { playClick } = useTactileSound();
+  const { patchEnabled, spring } = useTactileLab();
+  const activeSpring = patchEnabled
+    ? { type: "spring" as const, ...spring }
+    : DETENT_SPRING;
 
   const select = (next: T) => {
     if (next === activeValue) return;
@@ -78,7 +84,7 @@ export function MagneticSegmentedControl<T extends string = string>({
       }}
       className={[
         "relative inline-flex items-center rounded-full select-none outline-none",
-        "focus-visible:ring-2 focus-visible:ring-black/15 focus-visible:ring-offset-4",
+        `${FOCUS_RING_CLASS} focus-visible:ring-offset-4`,
         className,
       ].join(" ")}
     >
@@ -114,7 +120,7 @@ export function MagneticSegmentedControl<T extends string = string>({
               {isActive && (
                 <motion.div
                   layoutId={`seg-pill-${layoutId}`}
-                  transition={DETENT_SPRING}
+                  transition={activeSpring}
                   style={{
                     backgroundColor: COLORS.obsidian,
                     filter: UNIFIED_SHADOW,

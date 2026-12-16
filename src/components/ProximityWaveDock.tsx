@@ -9,6 +9,7 @@ import {
 } from "framer-motion";
 import {
   COLORS,
+  FOCUS_RING_CLASS,
   FONT_STACK,
   PRESS_SPRING,
   UNIFIED_SHADOW,
@@ -205,7 +206,7 @@ function DockButton({
           filter: isActive ? UNIFIED_SHADOW : "none",
           willChange: "transform",
         }}
-        className="flex cursor-pointer items-center justify-center rounded-full outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-black/20"
+        className={`flex cursor-pointer items-center justify-center rounded-full outline-none transition-colors duration-150 ${FOCUS_RING_CLASS}`}
       >
         {item.icon}
       </motion.button>

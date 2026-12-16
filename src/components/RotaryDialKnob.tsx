@@ -15,11 +15,13 @@ import { OdometerValue } from "../primitives/OdometerText";
 import {
   COLORS,
   DETENT_SPRING,
+  FOCUS_RING_CLASS,
   PRESS_SPRING,
   UNIFIED_SHADOW,
   applyRubberBand,
   clamp,
   gaussianFactor,
+  getLocalCoords,
   invertRubberBand,
   mixTickRgb,
 } from "../primitives/physics";
@@ -186,8 +188,9 @@ export function RotaryDialKnob({
     if (controlledValue === undefined) return;
     const clamped = clamp(controlledValue, min, max);
     if (clamped !== currentValueRef.current && !dragRef.current.active) {
+      const prev = currentValueRef.current;
       currentValueRef.current = clamped;
-      setDisplay({ value: clamped, direction: clamped > currentValueRef.current ? 1 : -1 });
+      setDisplay({ value: clamped, direction: clamped > prev ? 1 : -1 });
       springTo(clamped);
     }
   }, [controlledValue, max, min, springTo]);
@@ -232,15 +235,13 @@ export function RotaryDialKnob({
   }, [floatValue, max, min, springTo]);
 
   const pointerAngleFromEvent = (e: React.PointerEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const dx = e.clientX - cx;
-    const dy = e.clientY - cy;
+    const local = getLocalCoords(e.currentTarget, e.clientX, e.clientY);
+    const dx = local.x - local.width / 2;
+    const dy = local.y - local.height / 2;
     // 0° at top (12 o'clock), positive clockwise
     const deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
     const dist = Math.hypot(dx, dy);
-    return { deg, dist };
+    return { deg, dist, localY: local.y };
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -251,13 +252,13 @@ export function RotaryDialKnob({
       wheelTimerRef.current = null;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
-    const { deg } = pointerAngleFromEvent(e);
+    const { deg, localY } = pointerAngleFromEvent(e);
     const eff = floatValue.get();
     dragRef.current = {
       active: true,
       pointerId: e.pointerId,
       prevAngle: deg,
-      prevY: e.clientY,
+      prevY: localY,
       rawVal: invertRubberBand(eff, min, max),
       samples: [{ t: performance.now(), v: eff }],
     };
@@ -268,7 +269,7 @@ export function RotaryDialKnob({
     const drag = dragRef.current;
     if (!drag.active || drag.pointerId !== e.pointerId) return;
 
-    const { deg, dist } = pointerAngleFromEvent(e);
+    const { deg, dist, localY } = pointerAngleFromEvent(e);
     let dVal = 0;
 
     if (dist > 34) {
@@ -279,12 +280,12 @@ export function RotaryDialKnob({
       dVal = (dAngle / ANGLE_SPAN) * span;
     } else {
       // Inner-core vertical scrubbing fallback
-      const dy = drag.prevY - e.clientY;
+      const dy = drag.prevY - localY;
       dVal = (dy / 160) * span;
     }
 
     drag.prevAngle = deg;
-    drag.prevY = e.clientY;
+    drag.prevY = localY;
     drag.rawVal += dVal;
 
     const eff = applyRubberBand(drag.rawVal, min, max);
@@ -375,7 +376,7 @@ export function RotaryDialKnob({
       }}
       className={[
         "relative flex items-center justify-center rounded-full select-none outline-none",
-        "focus-visible:ring-2 focus-visible:ring-black/15 focus-visible:ring-offset-4",
+        `${FOCUS_RING_CLASS} focus-visible:ring-offset-4`,
         isDragging ? "cursor-grabbing" : "cursor-grab",
         className,
       ].join(" ")}

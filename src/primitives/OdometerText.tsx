@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { DIGIT_SPRING, FONT_STACK } from "./physics";
 
@@ -11,7 +11,7 @@ export interface OdometerValueProps {
   fontSize?: number;
   /** Slot height in px. Defaults to 26. */
   slotHeight?: number;
-  /** Width per character slot in px (or CSS string). Defaults to "11.5px". */
+  /** Width per character slot in px (or CSS string). Defaults to "0.64em". */
   charWidth?: number | string;
   /** Additional classes for the container. */
   className?: string;
@@ -55,8 +55,10 @@ const CharacterSlot = React.memo(function CharacterSlot({
   slotHeight,
   charWidth,
 }: CharacterSlotProps) {
-  const isNarrowPunctuation = char === ":" || char === "." || char === " " || char === "/";
-  const isWideGlyph = char === "W" || char === "M" || char === "w" || char === "m";
+  const isNarrowPunctuation =
+    char === ":" || char === "." || char === " " || char === "/";
+  const isWideGlyph =
+    char === "W" || char === "M" || char === "w" || char === "m";
   const resolvedWidth = isNarrowPunctuation
     ? "0.42em"
     : isWideGlyph
@@ -90,10 +92,19 @@ const CharacterSlot = React.memo(function CharacterSlot({
   );
 });
 
+function inferDirection(prev: string, next: string): 1 | -1 {
+  const prevNum = Number(prev.replace(/[^0-9.-]/g, ""));
+  const nextNum = Number(next.replace(/[^0-9.-]/g, ""));
+  if (!Number.isNaN(prevNum) && !Number.isNaN(nextNum) && prevNum !== nextNum) {
+    return nextNum > prevNum ? 1 : -1;
+  }
+  return next > prev ? 1 : -1;
+}
+
 /**
  * Independent rolling odometer text readout.
- * Unchanged characters remain stationary while changed characters roll vertically
- * with direction-aware spring physics and transient motion blur.
+ * Uses pure render-phase direction derivation and right-aligned digit slot keys
+ * for numeric strings so character-length transitions keep digits anchored.
  */
 export function OdometerValue({
   value,
@@ -104,25 +115,28 @@ export function OdometerValue({
   className = "",
 }: OdometerValueProps) {
   const text = String(value);
-  const prevTextRef = useRef(text);
-  const inferredDirRef = useRef<1 | -1>(1);
+  const committedRef = useRef<{ text: string; dir: 1 | -1 }>({
+    text,
+    dir: 1,
+  });
 
-  if (explicitDirection === undefined && text !== prevTextRef.current) {
-    const prevNum = Number(prevTextRef.current.replace(/[^0-9.-]/g, ""));
-    const nextNum = Number(text.replace(/[^0-9.-]/g, ""));
-    if (!Number.isNaN(prevNum) && !Number.isNaN(nextNum) && prevNum !== nextNum) {
-      inferredDirRef.current = nextNum > prevNum ? 1 : -1;
-    } else {
-      inferredDirRef.current = text > prevTextRef.current ? 1 : -1;
+  const direction =
+    explicitDirection ??
+    (text === committedRef.current.text
+      ? committedRef.current.dir
+      : inferDirection(committedRef.current.text, text));
+
+  useLayoutEffect(() => {
+    if (text !== committedRef.current.text) {
+      committedRef.current = {
+        text,
+        dir: explicitDirection ?? inferDirection(committedRef.current.text, text),
+      };
     }
-  }
+  }, [explicitDirection, text]);
 
-  useEffect(() => {
-    prevTextRef.current = text;
-  }, [text]);
-
-  const direction = explicitDirection ?? inferredDirRef.current;
   const chars = text.split("");
+  const isNumericLike = /^[+\-0-9.:%°A-Za-z\s]*\d/.test(text) && text.length <= 8;
 
   return (
     <span
@@ -136,7 +150,7 @@ export function OdometerValue({
     >
       {chars.map((char, idx) => (
         <CharacterSlot
-          key={`${chars.length}-${idx}`}
+          key={isNumericLike ? `r-${chars.length - 1 - idx}` : `l-${idx}`}
           char={char}
           direction={direction}
           slotHeight={slotHeight}

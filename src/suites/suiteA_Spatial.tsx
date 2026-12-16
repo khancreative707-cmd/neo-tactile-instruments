@@ -21,6 +21,7 @@ import {
   applyRubberBand,
   clamp,
   gaussianFactor,
+  getLocalCoords,
   invertRubberBand,
   lerp,
   mixTickRgb,
@@ -119,10 +120,11 @@ export function GravityFieldPad() {
   });
 
   const coordsFromPointer = (clientX: number, clientY: number) => {
-    const rect = padRef.current?.getBoundingClientRect();
-    if (!rect) return curRef.current;
-    const rawX = ((clientX - rect.left - 26) / (PAD_SIZE - 52)) * 100;
-    const rawY = (1 - (clientY - rect.top - 22) / (PAD_SIZE - 44)) * 100;
+    const el = padRef.current;
+    if (!el) return curRef.current;
+    const local = getLocalCoords(el, clientX, clientY);
+    const rawX = ((local.x - 26) / (PAD_SIZE - 52)) * 100;
+    const rawY = (1 - (local.y - 22) / (PAD_SIZE - 44)) * 100;
     return {
       x: applyRubberBand(rawX, 0, 100, 0.25),
       y: applyRubberBand(rawY, 0, 100, 0.25),
@@ -358,10 +360,11 @@ export function BezierCurveSculptor() {
   const pointerIdRef = useRef(-1);
 
   const updateHandleFromPointer = (clientX: number, clientY: number) => {
-    const rect = boxRef.current?.getBoundingClientRect();
-    if (!rect || !activeHandleRef.current) return;
-    const nx = clamp((clientX - rect.left - BZ_PAD) / BZ_INNER_W, 0, 1);
-    const ny = clamp(1 - (clientY - rect.top - BZ_PAD) / BZ_INNER_H, -0.2, 1.2);
+    const el = boxRef.current;
+    if (!el || !activeHandleRef.current) return;
+    const local = getLocalCoords(el, clientX, clientY);
+    const nx = clamp((local.x - BZ_PAD) / BZ_INNER_W, 0, 1);
+    const ny = clamp(1 - (local.y - BZ_PAD) / BZ_INNER_H, -0.2, 1.2);
     const rX = Math.round(nx * 100) / 100;
     const rY = Math.round(ny * 100) / 100;
     const next =
@@ -456,6 +459,13 @@ export function BezierCurveSculptor() {
             if (e.currentTarget.hasPointerCapture(e.pointerId)) {
               e.currentTarget.releasePointerCapture(e.pointerId);
             }
+          }
+        }}
+        onPointerCancel={(e) => {
+          if (pointerIdRef.current === e.pointerId) {
+            pointerIdRef.current = -1;
+            activeHandleRef.current = null;
+            setDraggingHandle(null);
           }
         }}
         style={{
@@ -857,6 +867,8 @@ function MiniLensTrack({
   const mv = useMotionValue(defaultIdx);
   const tickRefs = useRef<(HTMLDivElement | null)[]>([]);
   const curRef = useRef(defaultIdx);
+  const onIdxChangeRef = useRef(onIdxChange);
+  onIdxChangeRef.current = onIdxChange;
   const { playClick } = useTactileSound();
   const playClickRef = useRef(playClick);
   playClickRef.current = playClick;
@@ -898,11 +910,11 @@ function MiniLensTrack({
       if (next !== curRef.current) {
         curRef.current = next;
         setIdx(next);
-        onIdxChange(next);
+        onIdxChangeRef.current(next);
         playClickRef.current(0.85);
       }
     });
-  }, [mv, onIdxChange, stops.length, sync]);
+  }, [mv, stops.length, sync]);
 
   return (
     <div
@@ -1048,6 +1060,7 @@ export function VirtualSpiritLevel() {
   const [angleText, setAngleText] = useState("0.0°");
   const [isLocked, setIsLocked] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
+  const [gyroActive, setGyroActive] = useState(false);
 
   const mvX = useMotionValue(0); // -45 to +45 deg
   const mvY = useMotionValue(0);
@@ -1062,6 +1075,41 @@ export function VirtualSpiritLevel() {
   const playClickRef = useRef(playClick);
   playClickRef.current = playClick;
   const { tokens } = useThemeTokens();
+
+  useEffect(() => {
+    if (!gyroActive) return;
+    const onOrientation = (e: DeviceOrientationEvent) => {
+      if (e.gamma === null || e.beta === null) return;
+      const nx = clamp(e.gamma * 1.4, -62, 62);
+      const ny = clamp((e.beta - 35) * 1.4, -62, 62);
+      mvX.set(Math.hypot(nx, ny) < 5 ? 0 : nx);
+      mvY.set(Math.hypot(nx, ny) < 5 ? 0 : ny);
+    };
+    window.addEventListener("deviceorientation", onOrientation);
+    return () => window.removeEventListener("deviceorientation", onOrientation);
+  }, [gyroActive, mvX, mvY]);
+
+  const toggleGyro = async () => {
+    if (gyroActive) {
+      setGyroActive(false);
+      animX.current = animate(mvX, 0, DETENT_SPRING);
+      animY.current = animate(mvY, 0, DETENT_SPRING);
+      return;
+    }
+    const devOrient = window.DeviceOrientationEvent as unknown as {
+      requestPermission?: () => Promise<"granted" | "denied">;
+    };
+    if (devOrient && typeof devOrient.requestPermission === "function") {
+      try {
+        const res = await devOrient.requestPermission();
+        if (res !== "granted") return;
+      } catch {
+        return;
+      }
+    }
+    playClickRef.current(1);
+    setGyroActive(true);
+  };
 
   const sync = useCallback(() => {
     const dx = mvX.get();
@@ -1118,9 +1166,22 @@ export function VirtualSpiritLevel() {
     };
   }, [mvX, mvY, sync]);
 
-  const dragRef = useRef({ active: false, pointerId: -1, sx: 0, sy: 0, ox: 0, oy: 0 });
+  const dragRef = useRef({ active: false, pointerId: -1, sx: 0, sy: 0, ox: 0, oy: 0, scale: 1 });
+
+  const finishSpiritDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d.active || d.pointerId !== e.pointerId) return;
+    d.active = false;
+    setIsDragging(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    animX.current = animate(mvX, 0, DETENT_SPRING);
+    animY.current = animate(mvY, 0, DETENT_SPRING);
+  };
 
   return (
+    <div className="flex flex-col items-center gap-3 select-none">
     <div
       ref={wellRef}
       onPointerDown={(e) => {
@@ -1128,6 +1189,9 @@ export function VirtualSpiritLevel() {
         animX.current?.stop();
         animY.current?.stop();
         e.currentTarget.setPointerCapture(e.pointerId);
+        const scale = e.currentTarget.offsetWidth
+          ? e.currentTarget.getBoundingClientRect().width / e.currentTarget.offsetWidth
+          : 1;
         dragRef.current = {
           active: true,
           pointerId: e.pointerId,
@@ -1135,14 +1199,15 @@ export function VirtualSpiritLevel() {
           sy: e.clientY,
           ox: mvX.get(),
           oy: mvY.get(),
+          scale: scale || 1,
         };
         setIsDragging(true);
       }}
       onPointerMove={(e) => {
         const d = dragRef.current;
         if (!d.active || d.pointerId !== e.pointerId) return;
-        let nx = clamp(d.ox + (e.clientX - d.sx), -62, 62);
-        let ny = clamp(d.oy + (e.clientY - d.sy), -62, 62);
+        let nx = clamp(d.ox + (e.clientX - d.sx) / d.scale, -62, 62);
+        let ny = clamp(d.oy + (e.clientY - d.sy) / d.scale, -62, 62);
         // Dead-zero magnetic detent snap zone
         if (Math.hypot(nx, ny) < 6) {
           nx *= 0.2;
@@ -1151,18 +1216,8 @@ export function VirtualSpiritLevel() {
         mvX.set(nx);
         mvY.set(ny);
       }}
-      onPointerUp={(e) => {
-        const d = dragRef.current;
-        if (!d.active || d.pointerId !== e.pointerId) return;
-        d.active = false;
-        setIsDragging(false);
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-          e.currentTarget.releasePointerCapture(e.pointerId);
-        }
-        // Spring cleanly back to dead-zero or lock near center
-        animX.current = animate(mvX, 0, DETENT_SPRING);
-        animY.current = animate(mvY, 0, DETENT_SPRING);
-      }}
+      onPointerUp={finishSpiritDrag}
+      onPointerCancel={finishSpiritDrag}
       style={{
         width: 192,
         height: 192,
@@ -1232,6 +1287,21 @@ export function VirtualSpiritLevel() {
         </motion.div>
       </div>
     </div>
+    <button
+      type="button"
+      onClick={() => void toggleGyro()}
+      aria-pressed={gyroActive}
+      style={{
+        backgroundColor: gyroActive ? COLORS.obsidian : COLORS.well,
+        color: gyroActive ? COLORS.hardwareInk : COLORS.muted,
+        boxShadow: gyroActive ? "none" : COLORS.wellHighlight,
+        fontFamily: FONT_STACK,
+      }}
+      className="cursor-pointer rounded-full px-3 py-1 text-[9px] font-semibold tracking-widest transition-colors"
+    >
+      {gyroActive ? "GYRO ON" : "GYRO"}
+    </button>
+    </div>
   );
 }
 
@@ -1295,7 +1365,22 @@ export function CornerRadiusMorpher() {
     });
   }, [mvR, sync]);
 
-  const dragRef = useRef({ active: false, pointerId: -1, sx: 0, sy: 0, rawStart: 28 });
+  const dragRef = useRef({ active: false, pointerId: -1, sx: 0, sy: 0, rawStart: 28, scale: 1 });
+
+  const finishCornerDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d.active || d.pointerId !== e.pointerId) return;
+    d.active = false;
+    setIsDragging(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    animRef.current = animate(
+      mvR,
+      Math.round(clamp(mvR.get(), 0, 64)),
+      DETENT_SPRING
+    );
+  };
 
   return (
     <div className="relative flex h-[184px] w-[184px] items-center justify-center select-none">
@@ -1370,12 +1455,16 @@ export function CornerRadiusMorpher() {
             if (e.pointerType === "mouse" && e.button !== 0) return;
             animRef.current?.stop();
             e.currentTarget.setPointerCapture(e.pointerId);
+            const scale = frameRef.current?.offsetWidth
+              ? frameRef.current.getBoundingClientRect().width / frameRef.current.offsetWidth
+              : 1;
             dragRef.current = {
               active: true,
               pointerId: e.pointerId,
               sx: e.clientX,
               sy: e.clientY,
               rawStart: invertRubberBand(mvR.get(), 0, 64),
+              scale: scale || 1,
             };
             setIsDragging(true);
           }}
@@ -1383,23 +1472,11 @@ export function CornerRadiusMorpher() {
             const d = dragRef.current;
             if (!d.active || d.pointerId !== e.pointerId) return;
             // Pulling inward (down-left) increases radius; pulling outward decreases
-            const delta = ((d.sx - e.clientX) + (e.clientY - d.sy)) * 0.6;
+            const delta = (((d.sx - e.clientX) + (e.clientY - d.sy)) / d.scale) * 0.6;
             mvR.set(applyRubberBand(d.rawStart + delta, 0, 64, 0.25));
           }}
-          onPointerUp={(e) => {
-            const d = dragRef.current;
-            if (!d.active || d.pointerId !== e.pointerId) return;
-            d.active = false;
-            setIsDragging(false);
-            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-              e.currentTarget.releasePointerCapture(e.pointerId);
-            }
-            animRef.current = animate(
-              mvR,
-              Math.round(clamp(mvR.get(), 0, 64)),
-              DETENT_SPRING
-            );
-          }}
+          onPointerUp={finishCornerDrag}
+          onPointerCancel={finishCornerDrag}
           style={{
             position: "absolute",
             top: 0,
